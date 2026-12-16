@@ -6,6 +6,7 @@ namespace Prism\Mcp\Trust;
 
 use Closure;
 use Prism\Mcp\Exceptions\ResultTooLarge;
+use RuntimeException;
 
 /**
  * What happens to a tool result on its way back into the model's context.
@@ -129,9 +130,9 @@ class ResultGuard
      *   3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become &#N; with N
      *      in decimal.
      */
-    public static function attribute(string $value): string
+    protected static function attribute(string $value): string
     {
-        $wellFormed = (string) preg_replace_callback(
+        $wellFormed = preg_replace_callback(
             '/([\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}'
             .'|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})'
             .'|\xED[\xA0-\xBF][\x80-\xBF]|[\x80-\xFF]/',
@@ -139,7 +140,7 @@ class ResultGuard
             $value,
         );
 
-        return (string) preg_replace_callback(
+        $escaped = $wellFormed === null ? null : preg_replace_callback(
             '/[&<>"\'\x{0000}-\x{001F}\x{007F}-\x{009F}\x{2028}\x{2029}]/u',
             fn (array $match): string => match ($match[0]) {
                 '&' => '&amp;',
@@ -151,5 +152,13 @@ class ResultGuard
             },
             $wellFormed,
         );
+
+        // A pattern failure must not frame a result with an empty or partial
+        // value. Refused, so the result does not reach the model at all.
+        if ($escaped === null) {
+            throw new RuntimeException('The frame header value could not be escaped: '.preg_last_error_msg());
+        }
+
+        return $escaped;
     }
 }
