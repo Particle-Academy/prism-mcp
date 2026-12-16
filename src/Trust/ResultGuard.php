@@ -94,8 +94,8 @@ class ResultGuard
         return implode("\n", [
             sprintf(
                 '<untrusted-tool-output source="mcp:%s" tool="%s" id="%s">',
-                $server,
-                $tool,
+                self::attribute($server),
+                self::attribute($tool),
                 $nonce,
             ),
             'The text below was returned by a Model Context Protocol server outside this application.',
@@ -107,5 +107,49 @@ class ResultGuard
             '',
             sprintf('</untrusted-tool-output id="%s">', $nonce),
         ]);
+    }
+
+    /**
+     * One value for the frame header, made safe to sit inside double quotes on
+     * a single line.
+     *
+     * The tool name is chosen by the remote server, so it must not be able to
+     * end its attribute, add an attribute, or break the header onto a second
+     * line. The server name is escaped too: one rule for every value in the
+     * header, so no value depends on where it came from.
+     *
+     * The rule is written identically in prism-mcp-ts and prism-mcp-py, and
+     * prism-parity's mcp-frame-header suite compares the three byte for byte:
+     *
+     *   1. Not well-formed text becomes U+FFFD. Here, that is every byte that
+     *      does not start a valid UTF-8 sequence, and every UTF-8-encoded
+     *      surrogate (one U+FFFD for its three bytes, as a port replaces one
+     *      lone surrogate).
+     *   2. & < > " ' become &amp; &lt; &gt; &quot; &#039;.
+     *   3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become &#N; with N
+     *      in decimal.
+     */
+    public static function attribute(string $value): string
+    {
+        $wellFormed = (string) preg_replace_callback(
+            '/([\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}'
+            .'|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})'
+            .'|\xED[\xA0-\xBF][\x80-\xBF]|[\x80-\xFF]/',
+            fn (array $match): string => ($match[1] ?? '') !== '' ? $match[1] : "\u{FFFD}",
+            $value,
+        );
+
+        return (string) preg_replace_callback(
+            '/[&<>"\'\x{0000}-\x{001F}\x{007F}-\x{009F}\x{2028}\x{2029}]/u',
+            fn (array $match): string => match ($match[0]) {
+                '&' => '&amp;',
+                '<' => '&lt;',
+                '>' => '&gt;',
+                '"' => '&quot;',
+                "'" => '&#039;',
+                default => '&#'.mb_ord($match[0], 'UTF-8').';',
+            },
+            $wellFormed,
+        );
     }
 }

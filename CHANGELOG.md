@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Server-chosen values in the result frame header are now escaped. `&`, `<`,
+  `>`, `"` and `'` become entities, control and line-separator characters become
+  numeric references, and text that is not well-formed UTF-8 becomes U+FFFD.
+  The rule is the same, byte for byte, in prism-mcp-ts and prism-mcp-py.
+  Ordinary tool and server names produce the same header as before.
 - `TransportFailure::exchange()` no longer chains the HTTP client's exception
   and takes only the server label. That exception's message can carry the
   configured URL with its password and query string, or a rejected header value
