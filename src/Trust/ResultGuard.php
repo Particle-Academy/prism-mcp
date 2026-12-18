@@ -63,11 +63,21 @@ class ResultGuard
         return $this;
     }
 
-    public function guard(string $server, string $tool, string $text): string
+    /**
+     * Frame a result for the model.
+     *
+     * With `$isError`, the text is a server's error report: it is cut by
+     * errorText() and framed, rather than refused over the result limit.
+     */
+    public function guard(string $server, string $tool, string $text, bool $isError = false): string
     {
+        if ($isError) {
+            $text = self::errorText($text);
+        }
+
         $bytes = strlen($text);
 
-        if ($this->maxBytes > 0 && $bytes > $this->maxBytes) {
+        if (! $isError && $this->maxBytes > 0 && $bytes > $this->maxBytes) {
             throw ResultTooLarge::from($server, $tool, $bytes, $this->maxBytes);
         }
 
@@ -147,8 +157,9 @@ class ResultGuard
      *      surrogate (one U+FFFD for its three bytes, as a port replaces one
      *      lone surrogate).
      *   2. & < > " ' become &amp; &lt; &gt; &quot; &#039;.
-     *   3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become &#N; with N
-     *      in decimal.
+     *   3. U+0000-U+001F, U+007F-U+009F, U+2028, U+2029 and the bidirectional
+     *      controls U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069
+     *      become &#N; with N in decimal.
      */
     protected static function attribute(string $value): string
     {
@@ -161,7 +172,7 @@ class ResultGuard
         );
 
         $escaped = $wellFormed === null ? null : preg_replace_callback(
-            '/[&<>"\'\x{0000}-\x{001F}\x{007F}-\x{009F}\x{2028}\x{2029}]/u',
+            '/[&<>"\'\x{0000}-\x{001F}\x{007F}-\x{009F}\x{2028}\x{2029}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u',
             fn (array $match): string => match ($match[0]) {
                 '&' => '&amp;',
                 '<' => '&lt;',

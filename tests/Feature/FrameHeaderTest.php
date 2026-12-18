@@ -135,3 +135,17 @@ it('leaves an ordinary header byte-for-byte as it was', function (): void {
 
     expect(explode("\n", $output)[0])->toMatch('/\A<untrusted-tool-output source="mcp:acme" tool="search_docs-2\.v1" id="[0-9a-f]{16}">\z/');
 });
+
+it('escapes a tab and a line feed in a header value', function (): void {
+    [$header, $framed, $closer] = framedBy("a\tb\nc");
+
+    expect($header)->toContain(' tool="a&#9;b&#10;c" ');
+    expectOneWellFormedFrame($header, $framed, $closer);
+});
+
+it('escapes every bidirectional control in a header value', function (): void {
+    [$header, $framed, $closer] = framedBy("a\u{061C}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}z");
+
+    expect($header)->toContain(' tool="a&#1564;&#8206;&#8207;&#8234;&#8235;&#8236;&#8237;&#8238;&#8294;&#8295;&#8296;&#8297;z" ');
+    expectOneWellFormedFrame($header, $framed, $closer);
+});

@@ -115,7 +115,7 @@ class RemoteTool extends Tool
             }
 
             throw $failure->framed(
-                $this->guard->guard($server->name, $this->definition->name, ResultGuard::errorText($failure->rpcMessage)),
+                $this->guard->guard($server->name, $this->definition->name, $failure->rpcMessage, isError: true),
             );
         }
 
@@ -133,7 +133,7 @@ class RemoteTool extends Tool
             throw ToolCallFailed::reportedByServer(
                 $server->name,
                 $this->definition->name,
-                $this->guard->guard($server->name, $this->definition->name, ResultGuard::errorText($result->text())),
+                $this->guard->guard($server->name, $this->definition->name, $result->text(), isError: true),
             );
         }
 

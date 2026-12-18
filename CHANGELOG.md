@@ -6,7 +6,9 @@
   `>`, `"` and `'` become entities, control and line-separator characters become
   numeric references, and text that is not well-formed UTF-8 becomes U+FFFD.
   The rule is the same, byte for byte, in prism-mcp-ts and prism-mcp-py.
-  Ordinary tool and server names produce the same header as before.
+  Ordinary tool and server names produce the same header as before. The
+  bidirectional controls U+061C, U+200E, U+200F, U+202A-U+202E and
+  U+2066-U+2069 become numeric references too, as do tab and line feed.
 - A failure during a tool call reaches the model as fixed text, its numbers and
   the frame only. The messages of `ToolCallFailed`, `ToolDenied`,
   `ResultTooLarge`, `ProtocolFailure`, `TransportFailure`, `ServerTimedOut` and
@@ -21,6 +23,12 @@
   JSON-RPC error message, is framed with at most 2048 UTF-8 bytes of it, cut on
   a whole character and followed by `[truncated]` when longer. The bytes are
   counted as the server wrote them. `ResultGuard::errorText()` applies the rule.
+  An error result over `max_result_bytes` is framed under this rule; a
+  successful result over the limit is refused with
+  `ResultTooLarge`. `ResultGuard::guard()` takes `isError: true` for error text.
+- A mirrored integer parameter accepts a finite whole number given as a float,
+  within 2^53, and sends its integer text (`3.0` is sent as `3`, `-0.0` as
+  `0`). Fractions, NaN, infinities, booleans and larger floats are refused.
 - A server given by URL (`PrismMcp::client($url)`) is labelled with its
   `name` option when that is a non-empty string, and otherwise with the URL's
   host alone, or `mcp` when there is no host. The label never carries the

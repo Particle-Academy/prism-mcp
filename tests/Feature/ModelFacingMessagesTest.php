@@ -251,3 +251,31 @@ it('keeps the configured URL out of every exception in the chain when the transp
     }
     expect((string) $failure->serverName())->not->toContain('secretmark');
 })->with(['timeout', 'unreachable']);
+
+it('frames an error result over the result limit, capped, rather than refusing it', function (int $limit, string $text, string $body): void {
+    mfmServer([
+        'tools/list' => [['tools' => [toolPayload('search')]]],
+        'tools/call' => [['content' => [['type' => 'text', 'text' => $text]], 'isError' => true]],
+    ], ['max_result_bytes' => $limit]);
+
+    $read = modelReads(fn () => PrismMcp::server(MFM_SERVER)->tools()[0]->handle(query: 'q'));
+
+    expect($read)->toContain('reported an error')
+        ->and(str_ends_with(frameBody($read), $body))->toBeTrue($read);
+})->with([
+    'one byte over the result limit' => [100, str_repeat('e', 101), str_repeat('e', 101)],
+    'exactly at the error cap, over the result limit' => [100, str_repeat('e', 2048), str_repeat('e', 2048)],
+    'one byte over the error cap' => [2048, str_repeat('e', 2049), str_repeat('e', 2048).'[truncated]'],
+]);
+
+it('still refuses a successful result one byte over the result limit', function (): void {
+    mfmServer([
+        'tools/list' => [['tools' => [toolPayload('search')]]],
+        'tools/call' => [['content' => [['type' => 'text', 'text' => str_repeat('s', 101)]], 'isError' => false]],
+    ], ['max_result_bytes' => 100]);
+
+    $read = modelReads(fn () => PrismMcp::server(MFM_SERVER)->tools()[0]->handle(query: 'q'));
+
+    expect($read)->toContain('100-byte limit')
+        ->and(str_contains($read, 'sss'))->toBeFalse();
+});

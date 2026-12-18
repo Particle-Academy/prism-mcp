@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
-use Prism\Mcp\Exceptions\ResultTooLarge;
+use Prism\Mcp\Exceptions\ToolCallFailed;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Facades\PrismMcp;
 use Prism\Mcp\Support\Legible;
@@ -97,8 +97,17 @@ it('guards the error path exactly as hard as the success path', function (): voi
 
     $tool = PrismMcp::server('acme')->withMaxResultBytes(1_000)->tools()[0];
 
-    // The size cap has to hold on the error path too, or a server sets
-    // `isError` and floods the context anyway.
-    expect(fn () => $tool->__invoke(query: 'anything'))
-        ->toThrow(ResultTooLarge::class);
+    // The error path has its own bound, or a server sets `isError` and floods
+    // the context anyway: at most 2048 bytes of its text, marked, and framed.
+    try {
+        $tool->__invoke(query: 'anything');
+        $message = null;
+    } catch (ToolCallFailed $failure) {
+        $message = $failure->getMessage();
+    }
+
+    expect($message)->toBeString()
+        ->and(str_contains((string) $message, str_repeat('y', 2049)))->toBeFalse()
+        ->and((string) $message)->toContain(str_repeat('y', 2048).'[truncated]')
+        ->and(substr_count((string) $message, '<untrusted-tool-output '))->toBe(1);
 });

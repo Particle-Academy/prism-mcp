@@ -155,6 +155,9 @@ class MirroredParameters
             },
             'integer' => match (true) {
                 is_int($value) => (string) $value,
+                // A finite whole number within 2^53 is an integer, as JSON
+                // carries it; -0.0 is sent as "0".
+                is_float($value) && is_finite($value) && floor($value) === $value && abs($value) <= 2.0 ** 53 => (string) (int) $value,
                 default => throw MirroredParameterRefused::wrongType($tool, 'integer'),
             },
             default => match (true) {

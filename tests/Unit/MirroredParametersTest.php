@@ -110,3 +110,34 @@ it('mirrors a nested property by its full path', function (): void {
     expect($mirrored->headersFor('search', ['filter' => ['region' => 'eu-west2']]))
         ->toBe(['Mcp-Param-Region' => 'eu-west2']);
 });
+
+function integerMirror(): MirroredParameters
+{
+    return MirroredParameters::fromSchema('search', [
+        'type' => 'object',
+        'properties' => ['n' => ['type' => 'integer', 'x-mcp-header' => 'N']],
+    ]);
+}
+
+it('sends a whole number given as a float as its integer text', function (float $value, string $sent): void {
+    expect(integerMirror()->headersFor('search', ['n' => $value]))->toBe(['Mcp-Param-N' => $sent]);
+})->with([
+    'three' => [3.0, '3'],
+    'negative zero' => [-0.0, '0'],
+    'negative' => [-42.0, '-42'],
+    'two to the 53' => [2.0 ** 53, '9007199254740992'],
+    'minus two to the 53' => [-(2.0 ** 53), '-9007199254740992'],
+]);
+
+it('refuses a value for an integer parameter that is not a whole number within 2^53', function (mixed $value): void {
+    expect(fn () => integerMirror()->headersFor('search', ['n' => $value]))
+        ->toThrow(MirroredParameterRefused::class, 'cannot be sent as one');
+})->with([
+    'a fraction' => [3.5],
+    'NaN' => [NAN],
+    'infinity' => [INF],
+    'negative infinity' => [-INF],
+    'beyond 2^53' => [2.0 ** 54],
+    'true' => [true],
+    'numeric text' => ['3'],
+]);
