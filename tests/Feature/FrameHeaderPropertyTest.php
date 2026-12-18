@@ -24,10 +24,16 @@ function frameFragments(): array
     ];
 }
 
-/** @return list<string> Byte sequences that are not well-formed UTF-8. */
+/**
+ * Byte sequences that are not well-formed UTF-8. None is a bare continuation
+ * byte, so no two of them, and no fragment after one, can join into a valid
+ * character.
+ *
+ * @return list<string>
+ */
 function malformedFragments(): array
 {
-    return ["\xED\xA0\x80", "\xED\xBF\xBF", "\xFF", "\xC0\x80", "\xE2\x80", "\x80"];
+    return ["\xED\xA0\x80", "\xED\xBF\xBF", "\xFF", "\xC0\x80", "\xE2\x80", "\xF0\x9F"];
 }
 
 /**
@@ -44,6 +50,21 @@ function pickFragments(array $pool): array
     return $picked;
 }
 
+/**
+ * A generated tool name. A name that is blank once trimmed is refused while the
+ * tools are listed, before anything is framed, so it is drawn again.
+ *
+ * @param  list<string>  $pool
+ */
+function generatedToolName(array $pool): string
+{
+    do {
+        $name = implode('', pickFragments($pool));
+    } while (trim($name) === '');
+
+    return $name;
+}
+
 /** The inverse of the five entities and decimal references, nothing more. */
 function decodedAttribute(string $attribute): string
 {
@@ -57,14 +78,16 @@ function decodedAttribute(string $attribute): string
 }
 
 /** @return array{0: string, 1: string, 2: string} source, tool, whole output */
-function generatedFrame(string $server, string $toolName, bool $isError): array
+function generatedFrame(int $run, string $server, string $toolName, bool $isError): array
 {
-    configureServer(['tools' => '*'], $server);
+    // A URL per case: an earlier case's canned replies are still registered.
+    $url = "https://mcp{$run}.test/mcp";
+    configureServer(['tools' => '*'], $server, $url);
     fakeMcpServer([
         'server/discover' => [discoverResult()],
         'tools/list' => [['tools' => [toolPayload($toolName)]]],
         'tools/call' => [['content' => [['type' => 'text', 'text' => 'payload line']], 'isError' => $isError]],
-    ]);
+    ], $url);
 
     try {
         $output = PrismMcp::server($server)->tools()[0]->handle(query: 'q');
@@ -100,8 +123,8 @@ function generatedFrame(string $server, string $toolName, bool $isError): array
 it('keeps one well-formed header that decodes back to any generated tool name', function (): void {
     mt_srand(0x5EED0001);
     for ($run = 0; $run < 150; $run++) {
-        $tool = implode('', pickFragments([...frameFragments(), '.']));
-        [, $named] = generatedFrame("acme{$run}", $tool, $run % 2 === 1);
+        $tool = generatedToolName([...frameFragments(), '.']);
+        [, $named] = generatedFrame($run, 'acme', $tool, $run % 2 === 1);
 
         expect(decodedAttribute($named))->toBe($tool);
     }
@@ -112,8 +135,8 @@ it('keeps one well-formed header that decodes back to any generated server name'
     for ($run = 0; $run < 150; $run++) {
         // A dot would be read as a config path, so the app cannot choose one.
         $server = "s{$run}".implode('', pickFragments(frameFragments()));
-        $tool = implode('', pickFragments(frameFragments()));
-        [$source, $named] = generatedFrame($server, $tool, $run % 2 === 1);
+        $tool = generatedToolName(frameFragments());
+        [$source, $named] = generatedFrame($run, $server, $tool, $run % 2 === 1);
 
         expect(decodedAttribute($source))->toBe($server)
             ->and(decodedAttribute($named))->toBe($tool);
@@ -134,7 +157,7 @@ it('replaces malformed bytes in a server name and keeps every well-formed charac
                 $kept .= $fragment;
             }
         }
-        [$source] = generatedFrame($server, 'search', $run % 2 === 1);
+        [$source] = generatedFrame($run, $server, 'search', $run % 2 === 1);
 
         expect(str_replace("\u{FFFD}", '', decodedAttribute($source)))->toBe($kept)
             ->and(str_contains($source, "\u{FFFD}"))->toBe($malformed);
