@@ -33,10 +33,8 @@
   `name` option when that is a non-empty string, and otherwise with the URL's
   host alone, or `mcp` when there is no host. The label never carries the
   URL's user, password, query or fragment.
-- `TransportFailure::exchange()` no longer chains the HTTP client's exception
-  and takes only the server label. That exception's message can carry the
-  configured URL with its password and query string, or a rejected header value
-  such as a bearer token ending in a newline.
+- Transport errors never carry the configured URL's credentials or rejected
+  header values. `TransportFailure::exchange()` takes only the server label.
 - The application's `allow_redirects` setting is read the way the HTTP client
   reads it and never widened: any value that is not `true` or an array, an
   empty array, and a `max` that is not a positive whole number all mean no
