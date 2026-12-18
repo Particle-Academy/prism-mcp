@@ -216,3 +216,38 @@ it('caps framed error text at 2048 bytes on a character boundary, before any esc
     'markup counts as written, not as escaped' => ['rpc', str_repeat('&', 3000), str_repeat('&', 2048).'[truncated]'],
     'an error result is capped the same way' => ['result', str_repeat('<', 2049), str_repeat('<', 2048).'[truncated]'],
 ]);
+
+it('keeps the configured URL out of every exception in the chain when the transport fails', function (string $answer): void {
+    $url = 'https://user:secretmark@mcp.test/mcp?token=secretmark#secretmark';
+    config()->set('prism-mcp.servers.acme', ['transport' => 'http', 'url' => $url, 'trust' => ['tools' => '*']]);
+    Http::fake(['*' => function ($request) use ($answer, $url) {
+        $payload = json_decode($request->body(), true);
+        $method = $payload['method'] ?? '';
+
+        if ($method !== 'tools/call') {
+            $result = $method === 'server/discover' ? discoverResult() : ['tools' => [toolPayload('search')]];
+
+            return Http::response(['jsonrpc' => '2.0', 'id' => $payload['id'] ?? 1, 'result' => $result]);
+        }
+
+        // The HTTP client's own message ends with the URL it was given.
+        throw new ConnectionException(match ($answer) {
+            'timeout' => "cURL error 28: Operation timed out (see {$url})",
+            default => "cURL error 7: Failed to connect (see {$url})",
+        });
+    }]);
+    $tool = PrismMcp::server('acme')->tools()[0];
+
+    $failure = null;
+    try {
+        $tool->__invoke(query: 'q');
+    } catch (McpException $e) {
+        $failure = $e;
+    }
+
+    expect($failure)->not->toBeNull();
+    for ($link = $failure; $link !== null; $link = $link->getPrevious()) {
+        expect(str_contains($link->getMessage(), 'secretmark'))->toBeFalse($link::class.': '.$link->getMessage());
+    }
+    expect((string) $failure->serverName())->not->toContain('secretmark');
+})->with(['timeout', 'unreachable']);
