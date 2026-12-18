@@ -40,6 +40,19 @@ class MirroredParameterRefused extends McpException
      * Dropping a tool they asked for by name and returning successfully is a
      * result that lies about what it is.
      */
+    /**
+     * A model's argument for a mirrored parameter does not have the declared
+     * type. Raised during the call, so the model reads it: fixed text and the
+     * declared type only.
+     */
+    public static function wrongType(string $tool, string $type): self
+    {
+        return (new self(sprintf(
+            'A mirrored argument is not a %s and cannot be sent as one. The call was not made.',
+            $type,
+        )))->concerning(null, $tool);
+    }
+
     public static function becauseNamed(string $server, string $tool, string $reason): self
     {
         return new self(sprintf(

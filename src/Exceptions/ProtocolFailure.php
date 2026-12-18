@@ -13,17 +13,17 @@ class ProtocolFailure extends McpException
         string $message,
         public readonly ?int $rpcCode = null,
         public readonly ?array $data = null,
+        public readonly ?string $rpcMessage = null,
     ) {
         parent::__construct($message);
     }
 
     public static function malformed(string $server, string $detail): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] sent something that is not a JSON-RPC 2.0 response: %s',
-            $server,
+        return (new self(sprintf(
+            'The MCP server sent something that is not a JSON-RPC 2.0 response: %s',
             $detail,
-        ));
+        )))->concerning($server);
     }
 
     /**
@@ -31,11 +31,27 @@ class ProtocolFailure extends McpException
      */
     public static function rpcError(string $server, int $rpcCode, string $message, ?array $data = null): self
     {
-        return new self(
-            sprintf('The MCP server [%s] returned JSON-RPC error %d: %s', $server, $rpcCode, $message),
+        return (new self(
+            sprintf('The MCP server returned JSON-RPC error %d.', $rpcCode),
             $rpcCode,
             $data,
-        );
+            $message,
+        ))->concerning($server);
+    }
+
+    /**
+     * The same error, with the server's own message carried inside the frame
+     * the result guard writes, for a failure the model reads. The text outside
+     * the frame names only the code.
+     */
+    public function framed(string $guardedMessage): self
+    {
+        return (new self(
+            sprintf('The MCP server returned JSON-RPC error %d: %s', (int) $this->rpcCode, $guardedMessage),
+            $this->rpcCode,
+            $this->data,
+            $this->rpcMessage,
+        ))->concerning($this->serverName, $this->toolName);
     }
 
     #[\Override]

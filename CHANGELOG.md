@@ -7,11 +7,24 @@
   numeric references, and text that is not well-formed UTF-8 becomes U+FFFD.
   The rule is the same, byte for byte, in prism-mcp-ts and prism-mcp-py.
   Ordinary tool and server names produce the same header as before.
-- The message of `ToolCallFailed::reportedByServer()` is now
-  `The MCP tool reported an error: ` followed by the framed result. It no
-  longer repeats the tool and server names, which the frame header already
-  carries, escaped. Code that matched the old message text needs updating; the
-  error code (`tool_call_failed`) and the factory's signature are unchanged.
+- A failure during a tool call reaches the model as fixed text, its numbers and
+  the frame only. The messages of `ToolCallFailed`, `ToolDenied`,
+  `ResultTooLarge`, `ProtocolFailure`, `TransportFailure`, `ServerTimedOut` and
+  the call-time `MirroredParameterRefused` name no server, tool, gate or
+  header. A server's JSON-RPC error message on a tool call reaches the model
+  inside the escaped frame, after `The MCP server returned JSON-RPC error
+  <code>:`. The names are on the exception for the application's own logs:
+  `serverName()` and `toolName()` on every `McpException`, `gateName()` on
+  `ToolDenied`, and `rpcMessage` on `ProtocolFailure`. Codes and factory
+  signatures are unchanged; code that matched message text needs updating.
+- Error text a server returns from a tool call, as an error result or as a
+  JSON-RPC error message, is framed with at most 2048 UTF-8 bytes of it, cut on
+  a whole character and followed by `[truncated]` when longer. The bytes are
+  counted as the server wrote them. `ResultGuard::errorText()` applies the rule.
+- A server given by URL (`PrismMcp::client($url)`) is labelled with its
+  `name` option when that is a non-empty string, and otherwise with the URL's
+  host alone, or `mcp` when there is no host. The label never carries the
+  URL's user, password, query or fragment.
 - `TransportFailure::exchange()` no longer chains the HTTP client's exception
   and takes only the server label. That exception's message can carry the
   configured URL with its password and query string, or a rejected header value

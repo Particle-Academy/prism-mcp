@@ -110,6 +110,26 @@ class ResultGuard
         ]);
     }
 
+    /** The most bytes of error text a framed failure carries. */
+    public const ERROR_TEXT_LIMIT = 2048;
+
+    /**
+     * Error text from a server, cut for the error path before it is framed.
+     *
+     * Text over the limit keeps its longest prefix of at most 2048 UTF-8 bytes
+     * that ends on a whole character, followed by `[truncated]`. The bytes are
+     * counted as the server wrote them, before anything is escaped. The same
+     * rule is written in prism-mcp-ts and prism-mcp-py.
+     */
+    public static function errorText(string $text): string
+    {
+        if (strlen($text) <= self::ERROR_TEXT_LIMIT) {
+            return $text;
+        }
+
+        return mb_strcut($text, 0, self::ERROR_TEXT_LIMIT, 'UTF-8').'[truncated]';
+    }
+
     /**
      * One value for the frame header, made safe to sit inside double quotes on
      * a single line.

@@ -16,7 +16,7 @@ class ToolCallFailed extends McpException
      */
     public static function reportedByServer(string $server, string $tool, string $detail): self
     {
-        return new self('The MCP tool reported an error: '.$detail);
+        return (new self('The MCP tool reported an error: '.$detail))->concerning($server, $tool);
     }
 
     #[\Override]

@@ -57,14 +57,27 @@ class McpManager
     /**
      * A server by URL, with no configuration entry.
      *
+     * Named `$options['name']` when that is a non-empty string, and otherwise by
+     * the URL's host alone. The label appears in tool names, exception
+     * properties and logs, so it is never the URL itself, which can carry a
+     * user, a password, a query or a fragment. A URL with no host is labelled
+     * `mcp`.
+     *
      * @param  array<string, mixed>  $options
      */
     public function client(string $url, array $options = []): PendingConnection
     {
-        $label = $options['name'] ?? parse_url($url, PHP_URL_HOST) ?: $url;
+        $name = $options['name'] ?? null;
+        $host = parse_url($url, PHP_URL_HOST);
+
+        $label = match (true) {
+            is_string($name) && $name !== '' => $name,
+            is_string($host) && $host !== '' => $host,
+            default => 'mcp',
+        };
 
         return $this->pending(ServerConfig::fromArray(
-            is_string($label) ? $label : $url,
+            $label,
             $this->withDefaults([...$options, 'url' => $url]),
         ));
     }

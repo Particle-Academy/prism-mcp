@@ -127,8 +127,18 @@ it('still reports an unrelated -32601 as itself', function (): void {
         ]],
     ]);
 
-    expect(fn () => PrismMcp::server('acme')->tools())
-        ->toThrow(ProtocolFailure::class, 'tools/list');
+    $failure = null;
+
+    try {
+        PrismMcp::server('acme')->tools();
+    } catch (ProtocolFailure $e) {
+        $failure = $e;
+    }
+
+    expect($failure)->toBeInstanceOf(ProtocolFailure::class)
+        ->and($failure->getMessage())->toContain('JSON-RPC error -32601')
+        // The server's own words are kept for the application, not the message.
+        ->and($failure->rpcMessage)->toBe('The method [tools/list] was not found.');
 });
 
 it('refuses a response whose id does not match the request', function (): void {

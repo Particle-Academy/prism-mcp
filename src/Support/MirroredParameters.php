@@ -151,24 +151,15 @@ class MirroredParameters
         return match ($type) {
             'boolean' => match (true) {
                 is_bool($value) => $value ? 'true' : 'false',
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not a boolean and cannot be mirrored as one', $name),
-                ),
+                default => throw MirroredParameterRefused::wrongType($tool, 'boolean'),
             },
             'integer' => match (true) {
                 is_int($value) => (string) $value,
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not an integer and cannot be mirrored as one', $name),
-                ),
+                default => throw MirroredParameterRefused::wrongType($tool, 'integer'),
             },
             default => match (true) {
                 is_string($value) => $value,
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not a string and cannot be mirrored as one', $name),
-                ),
+                default => throw MirroredParameterRefused::wrongType($tool, 'string'),
             },
         };
     }
