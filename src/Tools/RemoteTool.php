@@ -6,6 +6,7 @@ namespace Prism\Mcp\Tools;
 
 use Prism\Mcp\Client\Client;
 use Prism\Mcp\Contracts\ToolGate;
+use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ToolCallFailed;
 use Prism\Mcp\Exceptions\ToolDenied;
 use Prism\Mcp\Support\Json;
@@ -104,7 +105,19 @@ class RemoteTool extends Tool
         $headers = MirroredParameters::fromSchema($this->definition->name, $this->definition->inputSchema)
             ->headersFor($this->definition->name, $arguments);
 
-        $result = $this->client->callTool($this->definition->name, $arguments, $headers);
+        try {
+            $result = $this->client->callTool($this->definition->name, $arguments, $headers);
+        } catch (ProtocolFailure $failure) {
+            // A JSON-RPC error message is text the server chose, read by the
+            // model like any result, so it goes through the same guard.
+            if ($failure->rpcMessage === null) {
+                throw $failure;
+            }
+
+            throw $failure->framed(
+                $this->guard->guard($server->name, $this->definition->name, $failure->rpcMessage, isError: true),
+            );
+        }
 
         if ($result->isError) {
             // A failing tool is not a failing package. Raised as a typed
@@ -120,7 +133,7 @@ class RemoteTool extends Tool
             throw ToolCallFailed::reportedByServer(
                 $server->name,
                 $this->definition->name,
-                $this->guard->guard($server->name, $this->definition->name, $result->text()),
+                $this->guard->guard($server->name, $this->definition->name, $result->text(), isError: true),
             );
         }
 

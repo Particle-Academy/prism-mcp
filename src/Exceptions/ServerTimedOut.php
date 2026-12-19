@@ -17,16 +17,15 @@ class ServerTimedOut extends McpException
 {
     public static function after(string $server, float $seconds, ?Throwable $previous = null): self
     {
-        return new self(
+        return (new self(
             sprintf(
-                'The MCP server [%s] did not answer within %ss. Raise `timeout` for that server if it is '
+                'The MCP server did not answer within %ss. Raise `timeout` for that server if it is '
                 .'legitimately slow — but a generation should not wait on it either way.',
-                $server,
                 rtrim(rtrim(number_format($seconds, 2, '.', ''), '0'), '.'),
             ),
             0,
             $previous,
-        );
+        ))->concerning($server);
     }
 
     #[\Override]

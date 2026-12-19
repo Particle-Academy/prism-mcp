@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
-use Prism\Mcp\Support\Legible;
-
 /**
  * The gate said no at CALL time.
  *
@@ -16,14 +14,20 @@ use Prism\Mcp\Support\Legible;
  */
 class ToolDenied extends McpException
 {
+    protected ?string $gateName = null;
+
     public static function byGate(string $server, string $tool, string $gate): self
     {
-        return new self(sprintf(
-            'The [%s] gate refused the MCP tool [%s] on server [%s].',
-            $gate,
-            Legible::name($tool),
-            $server,
-        ));
+        $denied = (new self('The gate refused this MCP tool call.'))->concerning($server, $tool);
+        $denied->gateName = $gate;
+
+        return $denied;
+    }
+
+    /** The gate that refused, for the application's own logs. */
+    public function gateName(): ?string
+    {
+        return $this->gateName;
     }
 
     #[\Override]

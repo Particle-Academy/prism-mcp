@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
-use Prism\Mcp\Support\Legible;
-
 /**
  * A stability failure before it is a security one.
  *
@@ -23,15 +21,13 @@ class ResultTooLarge extends McpException
 {
     public static function from(string $server, string $tool, int $bytes, int $limit): self
     {
-        return new self(sprintf(
-            'The MCP tool [%s] on server [%s] returned %s bytes, over the %s-byte limit for that server. '
+        return (new self(sprintf(
+            'The MCP tool returned %s bytes, over the %s-byte limit for its server. '
             .'Refused rather than truncated: a silently cut result reads to the model as a complete one. '
             .'Raise `max_result_bytes` for that server if it is legitimately this verbose.',
-            Legible::name($tool),
-            $server,
             number_format($bytes),
             number_format($limit),
-        ));
+        )))->concerning($server, $tool);
     }
 
     #[\Override]

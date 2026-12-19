@@ -194,11 +194,24 @@ itself chose to call.
   pay for.
 - **Framed.** Results are wrapped in a delimiter naming the source server, with a
   **per-call random nonce** so a server that learns the delimiter cannot close it
-  early and have the rest of its output read as trusted text again.
+  early and have the rest of its output read as trusted text again. The server's
+  text inside the frame is escaped: `&`, `<` and `>` become entities, and
+  carriage return, NUL and the other control characters except tab and line
+  feed, U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become
+  numeric references. Tab and line feed are kept, so multi-line text stays
+  multi-line. Text that is not well-formed UTF-8 becomes U+FFFD first, one per
+  maximal subpart.
 - **Filterable.** `->filteringResults(fn ($text, $server, $tool) => …)` runs
   before framing, for applications that know what a given server should return.
 
-The **error** path gets exactly the same treatment. Prism turns a thrown tool
+The **error** path is framed and filtered the same way, and bounded
+differently: error text, from an error result or a JSON-RPC error message, is
+framed with at most 2048 UTF-8 bytes of it, cut on a whole character and
+followed by `[truncated]`, so an error result over `max_result_bytes` still
+reaches the model as a bounded, framed report. Outside the frame the model reads
+fixed text and numbers only; server, tool and gate names are on the exception
+(`serverName()`, `toolName()`, and `gateName()` on `ToolDenied`) for your own
+logs. Prism turns a thrown tool
 exception into a `ToolError` the model reads, so `isError: true` is the identical
 channel from an attacker's point of view — an unguarded error path would be a
 hole straight through the framing and the cap, openable by any server willing to
