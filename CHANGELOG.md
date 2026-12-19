@@ -9,6 +9,16 @@
   Ordinary tool and server names produce the same header as before. The
   bidirectional controls U+061C, U+200E, U+200F, U+202A-U+202E and
   U+2066-U+2069 become numeric references too, as do tab and line feed.
+- **Behavior change:** the server's text in the result frame body is escaped.
+  `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`; carriage return, NUL and
+  every other control character except tab and line feed, U+007F-U+009F,
+  U+2028, U+2029 and the bidirectional controls become numeric references.
+  Tab and line feed are kept, so multi-line text stays multi-line, and quotes
+  are kept. Text that is not well-formed UTF-8 becomes U+FFFD, one per maximal
+  subpart, in the body and the header alike, before error text is capped. A
+  consumer filter receives the server's text unescaped, and what it returns is
+  made well-formed and escaped. The rule is the same in prism-mcp-ts and
+  prism-mcp-py.
 - A failure during a tool call reaches the model as fixed text, its numbers and
   the frame only. The messages of `ToolCallFailed`, `ToolDenied`,
   `ResultTooLarge`, `ProtocolFailure`, `TransportFailure`, `ServerTimedOut` and
@@ -22,7 +32,8 @@
 - Error text a server returns from a tool call, as an error result or as a
   JSON-RPC error message, is framed with at most 2048 UTF-8 bytes of it, cut on
   a whole character and followed by `[truncated]` when longer. The bytes are
-  counted as the server wrote them. `ResultGuard::errorText()` applies the rule.
+  counted after the text is made well-formed and before it is escaped.
+  `ResultGuard::errorText()` applies the rule.
   An error result over `max_result_bytes` is framed under this rule; a
   successful result over the limit is refused with
   `ResultTooLarge`. `ResultGuard::guard()` takes `isError: true` for error text.
