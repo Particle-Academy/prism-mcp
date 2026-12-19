@@ -210,7 +210,8 @@ framed with at most 2048 UTF-8 bytes of it, cut on a whole character and
 followed by `[truncated]`, so an error result over `max_result_bytes` still
 reaches the model as a bounded, framed report. Outside the frame the model reads
 fixed text and numbers only; server, tool and gate names are on the exception
-(`serverName()`, `toolName()`) for your own logs. Prism turns a thrown tool
+(`serverName()`, `toolName()`, and `gateName()` on `ToolDenied`) for your own
+logs. Prism turns a thrown tool
 exception into a `ToolError` the model reads, so `isError: true` is the identical
 channel from an attacker's point of view — an unguarded error path would be a
 hole straight through the framing and the cap, openable by any server willing to
