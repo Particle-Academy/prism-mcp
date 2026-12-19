@@ -96,7 +96,7 @@ it('escapes NUL and other control characters', function (): void {
     expectOneWellFormedFrame($header, $framed, $closer);
 });
 
-it('escapes a hostile server name with the same rule', function (): void {
+it('escapes quotes and a line feed in a server name with the same rule', function (): void {
     [$header, $framed, $closer] = framedBy('search', "ac\"me'\n");
 
     expect($header)->toStartWith('<untrusted-tool-output source="mcp:ac&quot;me&#039;&#10;" tool="search" ');

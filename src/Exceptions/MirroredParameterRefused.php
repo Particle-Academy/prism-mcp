@@ -33,14 +33,6 @@ class MirroredParameterRefused extends McpException
     }
 
     /**
-     * The same refusal, raised rather than logged, because the consumer named
-     * this tool explicitly.
-     *
-     * Dropping a wildcard-swept tool is a degradation the caller can live with.
-     * Dropping a tool they asked for by name and returning successfully is a
-     * result that lies about what it is.
-     */
-    /**
      * A model's argument for a mirrored parameter does not have the declared
      * type. Raised during the call, so the model reads it: fixed text and the
      * declared type only.
@@ -53,6 +45,14 @@ class MirroredParameterRefused extends McpException
         )))->concerning(null, $tool);
     }
 
+    /**
+     * The same refusal, raised rather than logged, because the consumer named
+     * this tool explicitly.
+     *
+     * Dropping a wildcard-swept tool is a degradation the caller can live with.
+     * Dropping a tool they asked for by name and returning successfully is a
+     * result that lies about what it is.
+     */
     public static function becauseNamed(string $server, string $tool, string $reason): self
     {
         return new self(sprintf(

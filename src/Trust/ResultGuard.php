@@ -132,8 +132,9 @@ class ResultGuard
      *
      * Text over the limit keeps its longest prefix of at most 2048 UTF-8 bytes
      * that ends on a whole character, followed by `[truncated]`. The bytes are
-     * counted as the server wrote them, before anything is escaped. The same
-     * rule is written in prism-mcp-ts and prism-mcp-py.
+     * counted after the text is made well-formed and before anything is
+     * escaped; guard() makes it well-formed first. The same rule is written in
+     * prism-mcp-ts and prism-mcp-py.
      */
     public static function errorText(string $text): string
     {
@@ -175,8 +176,8 @@ class ResultGuard
     }
 
     /**
-     * The server's text for the frame body: well-formed, and unable to forge
-     * the frame or hide in invisible controls.
+     * The server's text for the frame body: well-formed, unable to open or
+     * close a frame, and with no invisible controls left raw.
      *
      *   1. & < > become &amp; &lt; &gt;, so no line can open or close a frame.
      *   2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,

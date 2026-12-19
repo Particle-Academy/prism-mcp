@@ -7,8 +7,7 @@ use Prism\Mcp\Facades\PrismMcp;
 use Prism\Prism\ValueObjects\ToolError;
 
 /*
- * Generated server and tool names, built from fragments a hostile server might
- * choose, sent through the tool call path (a RemoteTool built by PrismMcp, then
+ * Generated server and tool names, built from fragments a server can choose, sent through the tool call path (a RemoteTool built by PrismMcp, then
  * handle()). The oracle never re-implements the escape: it decodes the header
  * back to the original value and checks the frame's shape.
  */

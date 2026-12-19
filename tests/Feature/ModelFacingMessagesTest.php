@@ -102,7 +102,8 @@ it('keeps a server error report inside the frame on the error path', function ()
 
     $text = modelReads(fn () => PrismMcp::server(MFM_SERVER)->tools()[0]->handle(query: 'q'));
 
-    expect($text)->toContain('rpcmark');
+    expect($text)->toStartWith('Tool execution error: The MCP tool reported an error: <untrusted-tool-output source="mcp:')
+        ->and($text)->toContain('rpcmark');
     expectNoChosenValueOutsideFrames($text);
 });
 
@@ -114,7 +115,7 @@ it('keeps a JSON-RPC error message inside the frame and names only its code outs
 
     $text = modelReads(fn () => PrismMcp::server(MFM_SERVER)->tools()[0]->handle(query: 'q'));
 
-    expect($text)->toContain('returned JSON-RPC error -32000')
+    expect($text)->toStartWith('Tool execution error: The MCP server returned JSON-RPC error -32000: <untrusted-tool-output source="mcp:')
         ->and($text)->toContain('rpcmark')
         ->and(substr_count($text, '<untrusted-tool-output '))->toBe(1);
     expectNoChosenValueOutsideFrames($text);
