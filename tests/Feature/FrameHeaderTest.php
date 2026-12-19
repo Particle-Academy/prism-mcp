@@ -106,7 +106,8 @@ it('escapes a hostile server name with the same rule', function (): void {
 it('replaces an encoded surrogate and invalid bytes in an app-chosen server name', function (): void {
     [$header, $framed, $closer] = framedBy('search', "s\xED\xA0\x80\xFFx");
 
-    expect($header)->toStartWith("<untrusted-tool-output source=\"mcp:s\u{FFFD}\u{FFFD}x\" tool=\"search\" ");
+    // One U+FFFD per maximal subpart: three for the encoded surrogate, one for FF.
+    expect($header)->toStartWith("<untrusted-tool-output source=\"mcp:s\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}x\" tool=\"search\" ");
     expectOneWellFormedFrame($header, $framed, $closer);
 });
 
@@ -149,3 +150,18 @@ it('escapes every bidirectional control in a header value', function (): void {
     expect($header)->toContain(' tool="a&#1564;&#8206;&#8207;&#8234;&#8235;&#8236;&#8237;&#8238;&#8294;&#8295;&#8296;&#8297;z" ');
     expectOneWellFormedFrame($header, $framed, $closer);
 });
+
+it('replaces malformed UTF-8 in a header value, one U+FFFD per maximal subpart', function (string $bytes, string $value): void {
+    $header = explode("\n", (new ResultGuard(0))->guard($bytes, 'search', 'body'))[0];
+
+    expect($header)->toStartWith('<untrusted-tool-output source="mcp:'.$value.'" tool="search" ');
+})->with([
+    'a lone lead byte' => ["a\xC3b", "a\u{FFFD}b"],
+    'an encoded surrogate' => ["a\xED\xA0\x80b", "a\u{FFFD}\u{FFFD}\u{FFFD}b"],
+    'an overlong encoding' => ["a\xC0\xAFb", "a\u{FFFD}\u{FFFD}b"],
+    'a byte above F4' => ["a\xF5b", "a\u{FFFD}b"],
+    'a truncated four-byte sequence' => ["a\xF0\x9F\x98b", "a\u{FFFD}b"],
+    'a truncated sequence at the end' => ["a\xF0\x9F\x98", "a\u{FFFD}"],
+    'a truncated three-byte sequence before a quote' => ["a\xE2\x80\"", "a\u{FFFD}&quot;"],
+    'a bare continuation byte' => ["a\x80b", "a\u{FFFD}b"],
+]);

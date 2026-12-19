@@ -213,8 +213,8 @@ it('caps framed error text at 2048 bytes on a character boundary, before any esc
 })->with([
     'exactly 2048 bytes, kept' => ['rpc', str_repeat('x', 2048), str_repeat('x', 2048)],
     'a character across the boundary is dropped whole' => ['rpc', str_repeat('x', 2047)."\u{E9}tail", str_repeat('x', 2047).'[truncated]'],
-    'markup counts as written, not as escaped' => ['rpc', str_repeat('&', 3000), str_repeat('&', 2048).'[truncated]'],
-    'an error result is capped the same way' => ['result', str_repeat('<', 2049), str_repeat('<', 2048).'[truncated]'],
+    'markup counts as written, not as escaped' => ['rpc', str_repeat('&', 3000), str_repeat('&amp;', 2048).'[truncated]'],
+    'an error result is capped the same way' => ['result', str_repeat('<', 2049), str_repeat('&lt;', 2048).'[truncated]'],
 ]);
 
 it('keeps the configured URL out of every exception in the chain when the transport fails', function (string $answer): void {
