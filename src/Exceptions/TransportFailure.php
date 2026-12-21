@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
+use Throwable;
+
 class TransportFailure extends McpException
 {
     /**
@@ -11,8 +13,12 @@ class TransportFailure extends McpException
      * (too many hops, a non-http scheme). The message is fixed and nothing is
      * chained: the client's message ends with the configured URL, query string
      * included, and its exception holds the full request, headers included.
+     *
+     * `$detail` and `$previous` are not used. They stay as they were for an
+     * application that passes them or overrides this method: a default on
+     * `$detail` would already make its declaration one PHP refuses to load.
      */
-    public static function unreachable(string $server): self
+    public static function unreachable(string $server, string $detail, ?Throwable $previous = null): self
     {
         return new self(sprintf(
             'The MCP server [%s] could not be reached, or the HTTP exchange did not complete.',

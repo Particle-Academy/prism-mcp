@@ -7,6 +7,7 @@ namespace Prism\Mcp\Client;
 use Prism\Mcp\Exceptions\ServerNotConfigured;
 use Prism\Mcp\Exceptions\UnsupportedTransport;
 use Prism\Mcp\Trust\TrustPolicy;
+use Stringable;
 
 /**
  * One configured MCP server, resolved and validated.
@@ -125,27 +126,29 @@ class ServerConfig
      * keying on the URL alone would serve one principal's tools to another the
      * moment a server forgot the label.
      *
+     * Every configured header counts. Which of them is a credential is the
+     * server's choice, not something this package can know from the name.
+     *
      * Hashed with the URL as a salt-ish prefix so the key never carries the
      * credential itself: cache keys end up in logs and in `KEYS` dumps.
      */
     protected function credentialFingerprint(): string
     {
-        $material = [];
-
-        foreach ($this->headers as $header => $value) {
-            $name = strtolower($header);
-
-            if (in_array($name, ['authorization', 'cookie', 'x-api-key'], true)) {
-                $material[$name] = $value;
-            }
-        }
-
-        if ($material === []) {
+        if ($this->headers === []) {
             return '';
         }
 
-        ksort($material);
+        $material = [];
 
-        return substr(hash('sha256', $this->url.'|'.json_encode($material)), 0, 16);
+        /** @var mixed $value What an application really passed. */
+        foreach ($this->headers as $name => $value) {
+            // serialize() rather than JSON, which has no form for a value
+            // outside UTF-8 and would give all of those one fingerprint.
+            $material[] = serialize([(string) $name, $value instanceof Stringable ? (string) $value : $value]);
+        }
+
+        sort($material, SORT_STRING);
+
+        return substr(hash('sha256', serialize([$this->url, $material])), 0, 16);
     }
 }

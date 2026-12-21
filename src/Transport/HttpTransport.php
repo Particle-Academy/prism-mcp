@@ -6,12 +6,14 @@ namespace Prism\Mcp\Transport;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Prism\Mcp\Contracts\Transport;
 use Prism\Mcp\Exceptions\InvalidRequestHeader;
-use Prism\Mcp\Exceptions\McpException;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
@@ -122,17 +124,25 @@ class HttpTransport implements Transport
             // exception holds the full request, headers included.
             throw $this->looksLikeTimeout($e)
                 ? ServerTimedOut::after($this->serverLabel, $this->timeoutSeconds)
-                : TransportFailure::unreachable($this->serverLabel);
-        } catch (McpException $e) {
-            // Ours, from the redirect check; already the right type.
+                : TransportFailure::unreachable($this->serverLabel, '');
+        } catch (InvalidRequestHeader|StrayRequestException $e) {
+            // The first is ours, raised before the HTTP client was called. The
+            // second is Laravel telling a test about a request it did not fake.
             throw $e;
-        } catch (RuntimeException|InvalidArgumentException) {
-            // What the HTTP client throws below Laravel that is not a
-            // ConnectionException: a Location or configured URL it cannot
-            // parse, a header value it will not send. Callers catch
-            // McpException, so nothing from the client escapes past it, and
-            // the client's exception is not kept: its message can carry the
-            // configured URL or a header value verbatim.
+        } catch (TransportFailure) {
+            // From the redirect check, which runs inside the HTTP client: the
+            // frames of that exception hold the URL and the headers, so a new
+            // one is raised here.
+            throw TransportFailure::redirected($this->serverLabel);
+        } catch (RequestException $e) {
+            // The application set the HTTP client to throw on an error status.
+            throw TransportFailure::status($this->serverLabel, $e->response->status());
+        } catch (HttpClientException|RuntimeException|InvalidArgumentException) {
+            // Anything else thrown while sending: a Location or configured URL
+            // the client cannot parse, a header value it will not send, an
+            // application's own middleware. Callers catch McpException, and
+            // the exception is not kept: its message can carry the configured
+            // URL or a header value verbatim.
             throw TransportFailure::exchange($this->serverLabel);
         }
 

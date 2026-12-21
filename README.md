@@ -298,7 +298,7 @@ composer require particle-academy/prism-mcp
 php artisan vendor:publish --tag=prism-mcp-config
 ```
 
-Requires PHP 8.2+, Laravel 12.61+ or 13.12+, and
+Requires PHP 8.2+, Laravel 12.69+ or 13.30+, and
 [`particle-academy/prism`](https://github.com/Particle-Academy/prism) 0.114+.
 
 ---
@@ -348,8 +348,8 @@ $tools = PrismMcp::client('https://mcp.example.com/mcp')
 | `->withoutCache()` / `->cachingFor($seconds)` | Control tool-list caching |
 | `->client()` | The raw protocol client, unguarded |
 
-Every method returns the builder and nothing is validated on the way in; the
-checks all happen at `tools()`. That is Prism's
+Every method returns the builder and refuses nothing on the way in. Header values
+are checked on every request, the rest at `tools()`. That is Prism's
 [pending-request pattern](https://github.com/Particle-Academy/prism-parity/blob/main/docs/patterns/02-pending-request.md),
 applied here.
 
@@ -380,8 +380,13 @@ the body is decoded into memory before any tool-level size check can look at it.
 **Cache entries are keyed on credentials, not just the URL.** A server may
 legitimately return a different tool list per caller and only some of them label
 that `cacheScope: private`; keying on the URL alone would serve one principal's
-tools to another the moment a server forgot the label. The key carries a hash,
-never the credential — cache keys end up in logs.
+tools to another the moment a server forgot the label. Every configured header
+counts, since only the server knows which of them is a credential; a header whose
+value changes per request, such as a request id, means the list is fetched each
+time, unless it is added with `Http::globalRequestMiddleware()`. The key carries a
+hash, never the URL or a header value — cache keys end up in logs. A connection
+made with `client($url)` is named after the URL's host, or after a hash when no
+host can be read.
 
 **A failed connection does not repeat the URL.** The HTTP client's message for a
 refused connection, a timeout, a URL it cannot parse or a header value it will
@@ -392,8 +397,8 @@ no client exception, so a credential in the URL or a header does not reach a
 log through them.
 
 **A header value is checked before a request is made.** Spaces, tabs and line
-breaks at the ends of a header value are cut, so a token read from a file can end
-in a newline. Any other character the HTTP client refuses, and in a
+breaks at the ends of a header value that is a string are cut, so a token read
+from a file can end in a newline. Any other character the HTTP client refuses, and in a
 `withToken()` token any character outside printable ASCII and tab, raises
 `InvalidRequestHeader`. It names the header, not its value, and nothing is sent.
 It extends `TransportFailure`.
@@ -404,8 +409,11 @@ string. Before this package sees a failed connection, Laravel dispatches its own
 listener (Telescope, Pulse, an application's own) sees both.
 
 **Redirects stay on the configured origin.** A redirect is followed only while
-the scheme, host and port stay the same, for at most five hops. The
-application's `allow_redirects` setting is read the way the HTTP client reads it
+the scheme, host and port stay the same, for at most five hops; any other is
+refused. This includes a redirect from http to https on the same host: enter the
+https address.
+
+The application's `allow_redirects` setting is read the way the HTTP client reads it
 and never widened: `false`, any other value that is not `true` or an array, an
 empty array, and a `max` that is not a positive whole number (including
 Laravel's `maxRedirects(0)`) all mean no redirect is followed; a smaller `max`

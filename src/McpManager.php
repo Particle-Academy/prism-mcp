@@ -61,10 +61,12 @@ class McpManager
      */
     public function client(string $url, array $options = []): PendingConnection
     {
-        $label = $options['name'] ?? parse_url($url, PHP_URL_HOST) ?: $url;
+        $label = $options['name'] ?? parse_url($url, PHP_URL_HOST);
 
+        // The label is in messages, cache keys and tool names, so it is never
+        // the URL: that can carry a password or a token.
         return $this->pending(ServerConfig::fromArray(
-            is_string($label) ? $label : $url,
+            is_string($label) && $label !== '' ? $label : 'server-'.substr(hash('sha256', $url), 0, 8),
             $this->withDefaults([...$options, 'url' => $url]),
         ));
     }
