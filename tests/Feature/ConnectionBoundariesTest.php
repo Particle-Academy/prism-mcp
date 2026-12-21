@@ -51,6 +51,15 @@ function mcpEverythingIn(Throwable $e): string
     return $text;
 }
 
+/**
+ * Asks for the tools from a frame of this file that holds the token inside an array argument, which
+ * the trace text prints only as "Array", so only the search of frame arguments can reach it.
+ */
+function mcpToolsWithOptions(string $url, array $options): array
+{
+    return PrismMcp::client($url)->trustingEveryTool()->withoutCache()->withToken($options['token'])->tools();
+}
+
 function mcpCatch(Closure $call): Throwable
 {
     try {
@@ -108,6 +117,20 @@ it('holds neither the URL nor the token when the HTTP client is set to throw on 
     $text = mcpEverythingIn($failure);
     expect($text)->not->toContain(MCP_EXPOSED_QUERY)
         ->and($text)->not->toContain(MCP_EXPOSED_TOKEN);
+});
+
+it('searches every frame but the ones of this file, which hold what the test passed in', function (): void {
+    $this->server->answer([['match' => '/mcp', 'status' => 302, 'location' => 'http://127.0.0.2:9/landed']]);
+
+    $failure = mcpCatch(fn () => mcpToolsWithOptions("http://127.0.0.1:{$this->server->port}/mcp", ['token' => MCP_EXPOSED_TOKEN]));
+    $own = array_filter(
+        $failure->getTrace(),
+        fn (array $frame): bool => ($frame['file'] ?? '') === __FILE__ && in_array(['token' => MCP_EXPOSED_TOKEN], $frame['args'] ?? [], true),
+    );
+
+    expect($failure)->toBeInstanceOf(TransportFailure::class)
+        ->and($own)->not->toBeEmpty()
+        ->and(mcpEverythingIn($failure))->not->toContain(MCP_EXPOSED_TOKEN);
 });
 
 it('does not name a connection after a URL it cannot read a host from', function (string $url): void {
