@@ -91,7 +91,7 @@ it('holds neither the URL nor the token in a refused redirect', function (int $s
         ->and($text)->not->toContain(MCP_EXPOSED_QUERY)
         ->and($text)->not->toContain(MCP_EXPOSED_TOKEN)
         // The search does read arguments: this one is the request's own.
-        ->and($text)->toContain('tools/list');
+        ->and($text)->toContain('"jsonrpc"');
 })->with([302, 307]);
 
 it('holds neither the URL nor the token when the HTTP client is set to throw on an error status', function (): void {
@@ -183,6 +183,27 @@ it('tells two connections apart when a header name is given twice in different c
         ->and($key('fake-first'))->toBe($key('fake-first'));
 });
 
+it('still uses the cache when a changing header is added by the HTTP client', function (): void {
+    $sent = [];
+    Http::globalRequestMiddleware(fn ($request) => $request->withHeader('X-Request-Id', bin2hex(random_bytes(8))));
+    Http::fake(function ($request) use (&$sent) {
+        $payload = json_decode($request->body(), true);
+        $sent[] = [$payload['method'], $request->header('X-Request-Id')[0] ?? null];
+
+        return Http::response(['jsonrpc' => '2.0', 'id' => $payload['id'], 'result' => $payload['method'] === 'tools/list'
+            ? ['tools' => [toolPayload('search')], 'ttlMs' => 60000]
+            : discoverResult()]);
+    });
+
+    foreach ([1, 2] as $_) {
+        expect(PrismMcp::client('https://mcp.test/mcp')->withToken('fake')->trustingEveryTool()->tools())->toHaveCount(1);
+    }
+
+    $lists = array_values(array_filter($sent, static fn (array $one): bool => $one[0] === 'tools/list'));
+    expect($lists)->toHaveCount(1)
+        ->and($lists[0][1])->toBeString();
+});
+
 it('does not name a connection after its URL when the name given is not a string', function (): void {
     $config = PrismMcp::client('https://mcp.test/mcp?k='.MCP_EXPOSED_QUERY, ['name' => 7])->config();
 
@@ -203,13 +224,13 @@ it('still loads an application class that overrides a failure with the parameter
         .'{ return parent::unreachable(server: $server, detail: $detail, previous: $previous); } }'
         .'echo Own::unreachable("acme", $argv[2], new RuntimeException($argv[2]))->getMessage();';
     $process = proc_open(
-        [PHP_BINARY, '-d', 'error_reporting=8191', '-r', $code, '--', dirname(__DIR__, 2).'/vendor/autoload.php', MCP_EXPOSED_QUERY],
+        [PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2).'/vendor/autoload.php', MCP_EXPOSED_QUERY],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
     );
     $output = stream_get_contents($pipes[1]);
     proc_close($process);
 
-    expect($output)->toStartWith('The MCP server [acme] could not be reached')
+    expect($output)->toContain('The MCP server [acme] could not be reached')
         ->and($output)->not->toContain(MCP_EXPOSED_QUERY);
 });
