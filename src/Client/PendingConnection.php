@@ -39,6 +39,9 @@ class PendingConnection
 
     protected ?string $cacheStore = null;
 
+    /** The `Authorization` value withToken() last set. */
+    protected ?string $tokenHeader = null;
+
     public function __construct(
         protected readonly Container $container,
         protected readonly HttpFactory $http,
@@ -106,7 +109,9 @@ class PendingConnection
 
     public function withToken(string $token): static
     {
-        return $this->withHeaders(['Authorization' => 'Bearer '.$token]);
+        $this->tokenHeader = 'Bearer '.trim($token, " \t\r\n");
+
+        return $this->withHeaders(['Authorization' => $this->tokenHeader]);
     }
 
     public function usingGate(ToolGate $gate): static
@@ -179,6 +184,7 @@ class PendingConnection
     {
         $transport = (new HttpTransport($this->http, $this->config->url, $this->config->name))
             ->withHeaders($this->config->headers)
+            ->withTokenHeader($this->tokenHeader)
             ->withTimeout($this->config->timeout);
 
         return new Client(

@@ -391,6 +391,13 @@ headers. `ServerTimedOut` and `TransportFailure` carry a fixed message and chain
 no client exception, so a credential in the URL or a header does not reach a
 log through them.
 
+**A header value is checked before a request is made.** Spaces, tabs and line
+breaks at the ends of a header value are cut, so a token read from a file can end
+in a newline. Any other character the HTTP client refuses, and in a
+`withToken()` token any character outside printable ASCII and tab, raises
+`InvalidRequestHeader`. It names the header, not its value, and nothing is sent.
+It extends `TransportFailure`.
+
 Put credentials in headers (`withToken()`, `headers`), not in the URL's query
 string. Before this package sees a failed connection, Laravel dispatches its own
 `ConnectionFailed` event, and that event carries the URL and the request; any
@@ -457,6 +464,7 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 | `unsupported_transport` | stdio, or an unknown transport |
 | `protocol_failure` | Malformed JSON-RPC, or a JSON-RPC error |
 | `transport_failure` | Unreachable, or a non-2xx status |
+| `invalid_request_header` | A configured header value holds a character that cannot be sent; no request was made |
 | `server_timed_out` | The bound was hit |
 
 ---
