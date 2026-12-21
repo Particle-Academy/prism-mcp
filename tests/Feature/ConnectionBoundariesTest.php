@@ -41,7 +41,7 @@ function mcpEverythingIn(Throwable $e): string
         $text .= $link->getMessage()."\n".$link."\n";
         foreach ($link->getTrace() as $frame) {
             // This file's own frames hold the values because the test put them there.
-            if (str_contains($frame['file'] ?? '', 'CredentialExposureTest')) {
+            if (str_contains($frame['file'] ?? '', 'ConnectionBoundariesTest')) {
                 continue;
             }
             $read($frame['args'] ?? [], 0);
