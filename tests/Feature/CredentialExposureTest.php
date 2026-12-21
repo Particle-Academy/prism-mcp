@@ -210,6 +210,23 @@ it('does not name a connection after its URL when the name given is not a string
     expect($config->name)->not->toContain(MCP_EXPOSED_QUERY);
 });
 
+it('reports what the application throws while sending as a transport failure', function (string $where): void {
+    $throw = fn () => throw new RuntimeException('from the application, '.MCP_EXPOSED_QUERY);
+    if ($where === 'middleware') {
+        Http::globalRequestMiddleware($throw);
+    } else {
+        Http::globalOptions(['allow_redirects' => ['max' => 5, 'on_redirect' => $throw]]);
+        $this->server->answer([['match' => '/mcp', 'status' => 307, 'location' => '/landed']]);
+    }
+
+    $failure = mcpCatch(fn () => PrismMcp::client($this->server->origin().'/mcp')->trustingEveryTool()->withoutCache()->tools());
+
+    expect($failure::class)->toBe(TransportFailure::class)
+        ->and($failure->getMessage())->toBe('The MCP server [127.0.0.1] could not be read: the HTTP exchange failed.')
+        ->and($failure->getPrevious())->toBeNull()
+        ->and($this->server->requests())->toHaveCount($where === 'middleware' ? 0 : 1);
+})->with(['middleware', 'redirect hook']);
+
 it('lets the exception for a request a test did not expect through', function (): void {
     Http::preventStrayRequests();
 
