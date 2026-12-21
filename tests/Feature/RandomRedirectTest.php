@@ -37,7 +37,11 @@ it('never takes a request to another origin, whatever the Location says', functi
             if ($random->getInt(0, 9) < 6) {
                 $port = $random->getInt(0, 1) === 0 ? $origin->port : $other->port;
                 $location = "http://{$location}:{$port}/landed";
-            } elseif ($random->getInt(0, 3) === 0) {
+            }
+            // Two of every six are plain, so that the test never runs on odd forms alone.
+            if ($i % 6 === 0) {
+                $location = ['http://', '//', 'https://'][$random->getInt(0, 2)].['x.other.test', '127.0.0.2'][$random->getInt(0, 1)].":{$other->port}/landed";
+            } elseif ($i % 6 === 1) {
                 $location = $origin->origin()."/landed/{$i}";
             }
             $origin->answer([['match' => '/start', 'status' => 307, 'location' => $location]]);
@@ -64,7 +68,9 @@ it('never takes a request to another origin, whatever the Location says', functi
         $other->stop();
     }
 
-    expect($followed)->toBeGreaterThan(0, "seed {$seed}")
-        ->and($refused)->toBeGreaterThan(0, "seed {$seed}");
+    // The plain ones alone are 25 that name the origin and 25 that name another server.
+    expect($followed + $refused)->toBe(150, "seed {$seed}")
+        ->and($followed)->toBeGreaterThanOrEqual(25, "seed {$seed}")
+        ->and($refused)->toBeGreaterThanOrEqual(25, "seed {$seed}");
     fwrite(STDERR, "\nseed {$seed}: {$followed} followed, {$refused} refused\n");
 });
