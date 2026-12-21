@@ -30,6 +30,9 @@ $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 foreach ($rules['redirects'] ?? [] as $rule) {
     if (str_contains($path, (string) $rule['match'])) {
         http_response_code((int) $rule['status']);
+        if ($rule['location'] === '') {
+            return true;
+        }
         header('Location: '.str_replace('{host}', (string) ($_SERVER['HTTP_HOST'] ?? ''), (string) $rule['location']));
 
         return true;
