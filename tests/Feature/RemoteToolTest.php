@@ -325,7 +325,7 @@ it('does not let an error result bypass the guard', function (): void {
     expect($message)->toContain('untrusted-tool-output');
 });
 
-it('G230 frames an explicitly null error flag before raising the tool failure', function (): void {
+it('frames an explicitly null error flag before raising the tool failure', function (): void {
     fakeMcpServer([
         'server/discover' => [discoverResult()],
         'tools/list' => [['tools' => [toolPayload('search')]]],

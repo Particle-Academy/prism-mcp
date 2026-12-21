@@ -42,7 +42,7 @@ class ToolResult
             content: array_values(array_filter($content, is_array(...))),
             // A non-boolean `isError` is treated as an error rather than
             // ignored. Only absence or literal false reports success, including
-            // when a malformed server explicitly supplies null (G230/A28).
+            // when a malformed server explicitly supplies null.
             isError: $isError !== false,
             structuredContent: is_array($structured) ? $structured : null,
         );
