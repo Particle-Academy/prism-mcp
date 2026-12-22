@@ -168,7 +168,12 @@ class HttpTransport implements Transport
             throw TransportFailure::status($this->serverLabel, $response->status());
         }
 
-        $body = $response->body();
+        try {
+            $body = $response->body();
+        } catch (Throwable) {
+            // An answer the application streams, or made itself, can fail here.
+            throw TransportFailure::exchange($this->serverLabel);
+        }
 
         // A response an application's middleware made was never written to the sink.
         if (strlen($body) > $this->maxResponseBytes) {
@@ -192,7 +197,12 @@ class HttpTransport implements Transport
         $request = $this->http
             ->timeout($this->timeoutSeconds)
             ->connectTimeout($this->connectTimeoutSeconds)
-            ->sink($sink->stream());
+            // The only stream there is when the application set an HTTP handler
+            // of its own, which replaces the middleware below.
+            ->sink($sink->stream())
+            // Runs for each request the client makes, a redirect's next one
+            // and an application's second attempt included.
+            ->withMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, [...$options, 'sink' => $sink->open()]));
 
         // An application that turned redirects off everywhere keeps them off
         // here, and one that allows fewer hops keeps its lower limit.

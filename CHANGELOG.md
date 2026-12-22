@@ -19,7 +19,9 @@
 - `prism-mcp:pins` prints each tool name as a PHP string that holds exactly that
   name. Characters that do not show are written as escapes.
 - The 8 MB response limit is counted while the response is read, after
-  decompression, and the transfer ends there.
+  decompression, and the transfer ends there. The limit covers one call as a whole:
+  the bodies of redirects, and of every attempt when your own HTTP middleware sends
+  the request again, count together.
 - Anything thrown while a request is sent, `TypeError` included, is a
   `TransportFailure`. A timeout is recognised by its cURL error, not by words in the
   message.
