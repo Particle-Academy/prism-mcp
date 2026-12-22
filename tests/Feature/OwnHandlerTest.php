@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use Composer\InstalledVersions;
 use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\Factory;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Transport\HttpTransport;
@@ -124,6 +127,7 @@ it('reads the answer after a redirect and leaves the handler as it was', functio
     }],
     'a handler stack' => [static fn (): HandlerStack => HandlerStack::create()],
     'a handler stack that counts its requests' => [countingStack(...)],
+    'a handler stack on PHP streams instead of curl' => [static fn (): HandlerStack => HandlerStack::create(new StreamHandler)],
 ]);
 
 it('reads the second answer alone when the handler sends a request again', function (bool $closure, bool $keep, string $second): void {
@@ -176,4 +180,62 @@ it('counts every attempt of the handler against the one limit', function (): voi
     expect($transport(41)->send('{}'))->toBe('{"answer":"second"}')
         ->and(fn () => $transport(40)->send('{}'))->toThrow(TransportFailure::class, 'transport limit')
         ->and($server->requests())->toHaveCount(4);
+});
+
+it('reads the second answer alone and counts both on PHP streams', function (): void {
+    $server = $this->server;
+    $transport = static function (int $limit) use ($server): HttpTransport {
+        $server->answer(body: '{"answer":"the first"}');
+        $stack = HandlerStack::create(new StreamHandler);
+        $stack->push(static fn (callable $next): Closure => sendsTwice($next, static fn () => $server->answer(body: '{"answer":"second"}'), new ArrayObject));
+
+        return handledTransport($server, $stack, $limit);
+    };
+
+    if (($refused = refusedByGuzzle($transport(40), $server)) !== null) {
+        expect($refused)->toBeTrue();
+
+        return;
+    }
+
+    // 22 bytes and 19.
+    expect($transport(41)->send('{}'))->toBe('{"answer":"second"}')
+        ->and(fn () => $transport(40)->send('{}'))->toThrow(TransportFailure::class, 'transport limit')
+        ->and($server->requests())->toHaveCount(4);
+});
+
+it('stops at the limit on PHP streams', function (): void {
+    $transport = handledTransport($this->server, HandlerStack::create(new StreamHandler), 1_000_000);
+
+    if (($refused = refusedByGuzzle($transport, $this->server)) !== null) {
+        expect($refused)->toBeTrue();
+
+        return;
+    }
+
+    $this->server->answerRepeated(48, false);
+    $message = '';
+
+    try {
+        $transport->send('{}');
+    } catch (TransportFailure $e) {
+        $message = $e->getMessage();
+    }
+
+    // The number is what was read before the transfer was ended.
+    expect(preg_match('/at least ([0-9,]+) bytes, over the 1,000,000-byte transport limit/', $message, $read))->toBe(1)
+        ->and((int) str_replace(',', '', $read[1]))->toBeLessThan(1_100_000);
+});
+
+it('counts the answer of a mock handler once', function (): void {
+    $transport = fn (int $bytes): HttpTransport => handledTransport($this->server, HandlerStack::create(new MockHandler([new Response(200, [], str_repeat('x', $bytes))])));
+
+    if (($refused = refusedByGuzzle($transport(1_000), $this->server)) !== null) {
+        expect($refused)->toBeTrue();
+
+        return;
+    }
+
+    expect($transport(1_000)->send('{}'))->toBe(str_repeat('x', 1_000))
+        ->and(fn () => $transport(1_001)->send('{}'))->toThrow(TransportFailure::class, 'transport limit');
 });
