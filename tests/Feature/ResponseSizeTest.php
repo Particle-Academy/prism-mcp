@@ -61,6 +61,16 @@ describe('on a real connection', function (): void {
             ->and($this->server->requests())->toHaveCount(1);
     })->with(['as sent' => [false], 'compressed' => [true]]);
 
+    it('stops reading at the limit', function (bool $gzip): void {
+        $this->server->answerRepeated(48, $gzip);
+
+        // The number in the message is what was read before the transfer was ended.
+        $message = (string) refusedWithin(boundedTransport($this->server->origin().'/mcp', 1_000_000))[0]?->getMessage();
+
+        expect(preg_match('/at least ([0-9,]+) bytes, over the 1,000,000-byte transport limit/', $message, $read))->toBe(1)
+            ->and((int) str_replace(',', '', $read[1]))->toBeLessThan(1_100_000);
+    })->with(['plain' => [false], 'compressed' => [true]]);
+
     it('reads the answer after a redirect without the body of the redirect', function (): void {
         $this->server->answer(
             [['match' => '/mcp', 'status' => 307, 'location' => '/landed', 'body' => 'moved, see /landed']],
