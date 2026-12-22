@@ -27,7 +27,7 @@ class MirroredParameterRefused extends McpException
             'The MCP tool [%s] was excluded from the tool list: %s. A server may mirror tool arguments into '
             .'request headers with `x-mcp-header`, and the rules on that are narrow because the value ends up '
             .'visible to every hop between here and the server.',
-            $tool,
+            Legible::name($tool),
             $reason,
         ));
     }

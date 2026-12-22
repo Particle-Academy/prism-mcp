@@ -207,7 +207,7 @@ class MirroredParameters
                         sprintf(
                             'an [%s] annotation sits under [%s], outside the statically reachable properties',
                             self::ANNOTATION,
-                            $key,
+                            Legible::name((string) $key),
                         ),
                     );
                 }
@@ -243,7 +243,7 @@ class MirroredParameters
         if (! is_string($name) || preg_match(self::TOKEN, $name) !== 1) {
             throw MirroredParameterRefused::because(
                 $tool,
-                sprintf('the [%s] value on [%s] is not a valid header name token', self::ANNOTATION, implode('.', $path)),
+                sprintf('the [%s] value on [%s] is not a valid header name token', self::ANNOTATION, Legible::name(implode('.', $path))),
             );
         }
 
@@ -255,7 +255,7 @@ class MirroredParameters
                 sprintf(
                     'the [%s] annotation on [%s] must sit on a string, integer or boolean',
                     self::ANNOTATION,
-                    implode('.', $path),
+                    Legible::name(implode('.', $path)),
                 ),
             );
         }

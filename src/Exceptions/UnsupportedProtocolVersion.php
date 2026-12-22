@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Prism\Mcp\Exceptions;
 
 use Prism\Mcp\Enums\ProtocolVersion;
+use Prism\Mcp\Support\Legible;
 
 /**
  * Naming both sides is the whole point. "Unsupported protocol version" with no
@@ -22,10 +23,23 @@ class UnsupportedProtocolVersion extends McpException
             .'Revisions before %s use the removed `initialize` handshake — a different protocol, not an older '
             .'one — so this is a refusal rather than a downgrade.',
             $server,
-            $offered === [] ? 'nothing it would name' : implode(', ', $offered),
+            $offered === [] ? 'nothing it would name' : self::named($offered),
             implode(', ', ProtocolVersion::spoken()),
             ProtocolVersion::LATEST->value,
         ));
+    }
+
+    /**
+     * The versions as the server wrote them, each on one line, and the first
+     * ten: this text goes to a log and to a terminal.
+     *
+     * @param  list<string>  $offered
+     */
+    private static function named(array $offered): string
+    {
+        $named = implode(', ', array_map(Legible::name(...), array_slice($offered, 0, 10)));
+
+        return count($offered) > 10 ? sprintf('%s and %d more', $named, count($offered) - 10) : $named;
     }
 
     /**
