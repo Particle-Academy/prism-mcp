@@ -7,6 +7,7 @@ namespace Prism\Mcp\Tools;
 use Prism\Mcp\Client\Client;
 use Prism\Mcp\Contracts\ToolGate;
 use Prism\Mcp\Exceptions\ProtocolFailure;
+use Prism\Mcp\Exceptions\ServerNotConfigured;
 use Prism\Mcp\Exceptions\ToolCallFailed;
 use Prism\Mcp\Exceptions\ToolDenied;
 use Prism\Mcp\Support\Json;
@@ -69,6 +70,39 @@ class RemoteTool extends Tool
             // drop every keyword that vocabulary has no word for. Passing it
             // through means the model sees what the server actually published.
             $this->withParameter(new RawSchema($name, $schema), in_array($name, $required, true));
+        }
+    }
+
+    /**
+     * Fails when two tools have the same offered name: a call to that name
+     * would go to whichever the provider or the tool loop picked.
+     *
+     * @param  array<int, Tool>  $tools
+     *
+     * @throws ServerNotConfigured
+     */
+    public static function assertDistinctNames(array $tools): void
+    {
+        $seen = [];
+
+        foreach ($tools as $tool) {
+            if (! $tool instanceof self) {
+                continue;
+            }
+
+            $first = $seen[$tool->prefixedName] ?? null;
+
+            if ($first !== null) {
+                throw ServerNotConfigured::sameOfferedName(
+                    $tool->prefixedName,
+                    $tool->serverName(),
+                    $tool->remoteName(),
+                    $first->serverName(),
+                    $first->remoteName(),
+                );
+            }
+
+            $seen[$tool->prefixedName] = $tool;
         }
     }
 

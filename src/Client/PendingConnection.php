@@ -276,6 +276,8 @@ class PendingConnection
             );
         }
 
+        RemoteTool::assertDistinctNames($tools);
+
         return $tools;
     }
 
@@ -290,7 +292,8 @@ class PendingConnection
      * `[A-Za-z0-9_-]` up to 64 — so anything outside that is folded, and a name
      * that would overflow keeps its head and its tail with a digest in between
      * rather than being cut. A truncated name can collide with another truncated
-     * name; a digested one cannot.
+     * name; a digested one cannot. Folding and joining can still give two tools
+     * one name, and those are refused: see RemoteTool::assertDistinctNames().
      */
     protected function prefix(string $tool): string
     {

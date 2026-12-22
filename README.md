@@ -342,6 +342,11 @@ quietly dropped an untrusted or unreachable server would hand the model a shorte
 tool list than the application believes it configured, and that silence is the
 thing this package exists to remove.
 
+Two tools that would be offered under one name are refused, within one server
+and across the servers of this call. An application that joins the lists of
+several `tools()` calls itself has to compare the names: server `x` with
+`y__z` and server `x__y` with `z` both give `mcp__x__y__z`.
+
 ### Ad hoc, with trust declared inline
 
 ```php

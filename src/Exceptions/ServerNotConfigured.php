@@ -39,6 +39,20 @@ class ServerNotConfigured extends McpException
         )))->concerning($server, $tool);
     }
 
+    /** Two tools a model could not tell apart. */
+    public static function sameOfferedName(string $offered, string $server, string $tool, string $otherServer, string $otherTool): self
+    {
+        return (new self(sprintf(
+            'Two MCP tools would be offered to the model under the same name [%s]: [%s] on server [%s] and [%s] '
+            .'on server [%s]. Give one server another name in the configuration, or trust only one of the tools.',
+            $offered,
+            Legible::name($otherTool),
+            $otherServer,
+            Legible::name($tool),
+            $server,
+        )))->concerning($server, $tool);
+    }
+
     /** A gate that is present but not a name. Ignoring it would allow every call. */
     public static function unusableGate(string $server): self
     {

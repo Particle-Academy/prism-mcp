@@ -16,6 +16,7 @@ use Prism\Mcp\Gates\AllowAll;
 use Prism\Mcp\Gates\DenyAll;
 use Prism\Mcp\Gates\FeatureGate;
 use Prism\Mcp\Gates\LaravelGate;
+use Prism\Mcp\Tools\RemoteTool;
 use Prism\Prism\Tool;
 
 /**
@@ -102,6 +103,8 @@ class McpManager
         foreach (array_keys($servers) as $name) {
             $tools = [...$tools, ...$this->server((string) $name)->tools()];
         }
+
+        RemoteTool::assertDistinctNames($tools);
 
         return $tools;
     }
