@@ -24,15 +24,18 @@ final class RedirectLoopback
         $this->process = $process;
     }
 
-    public static function start(string $host): self
+    /** @param  int  $port  0 for any free port; a test names one to say what happens when it is taken. */
+    public static function start(string $host, int $port = 0): self
     {
-        $probe = stream_socket_server("tcp://{$host}:0", $errno, $error);
-        if ($probe === false) {
-            throw new RuntimeException("Cannot bind {$host}: {$error}");
+        if ($port === 0) {
+            $probe = stream_socket_server("tcp://{$host}:0", $errno, $error);
+            if ($probe === false) {
+                throw new RuntimeException("Cannot bind {$host}: {$error}");
+            }
+            $name = (string) stream_socket_get_name($probe, false);
+            fclose($probe);
+            $port = (int) substr($name, (int) strrpos($name, ':') + 1);
         }
-        $name = (string) stream_socket_get_name($probe, false);
-        fclose($probe);
-        $port = (int) substr($name, (int) strrpos($name, ':') + 1);
 
         $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'redirect-loopback-'.bin2hex(random_bytes(6));
         mkdir($dir);
