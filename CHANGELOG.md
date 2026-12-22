@@ -41,12 +41,11 @@
   Laravel's `Http::globalRequestMiddleware()` instead, which is not part of the
   key. Never add a credential or a tenant header there.
 - Spaces, tabs and line breaks at the ends of a header value that is a string are
-  cut. A value with any other character the HTTP client refuses raises
-  `InvalidRequestHeader` (code `invalid_request_header`, extends
-  `TransportFailure`) before a request is made. A `withToken()` token may hold
-  printable ASCII and tabs only; before, one with a character such as `é` was
-  sent. The message names neither the server nor the header, which are on
-  `serverName()` and `headerName()`; the value is nowhere.
+  cut. A value with an ASCII control character other than a tab, such as a line
+  break inside it, raises `InvalidRequestHeader` (code `invalid_request_header`,
+  extends `TransportFailure`) before a request is made. The message names neither
+  the server nor the header, which are on `serverName()` and `headerName()`; the
+  value is nowhere.
 - What is thrown while a request is sent reaches the application as a
   `TransportFailure` or `ServerTimedOut` with a fixed message. That includes an
   exception from the application's own HTTP middleware or `on_redirect` hook, and
@@ -85,6 +84,8 @@
   `serverName()` and `toolName()` on every `McpException`, `gateName()` on
   `ToolDenied`, and `rpcMessage` on `ProtocolFailure`. Codes and factory
   signatures are unchanged; code that matched message text needs updating.
+- The client now reports version 0.3.1 to servers; 0.1.0 to 0.3.0 all reported
+  0.1.0. A published config file keeps its own value.
 - The error for a server that speaks another protocol revision shows only values in
   the form of a revision. The server's full list is on the exception.
 - Error text a server returns from a tool call, as an error result or as a

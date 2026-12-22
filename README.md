@@ -427,9 +427,8 @@ log through them.
 
 **A header value is checked before a request is made.** Spaces, tabs and line
 breaks at the ends of a header value that is a string are cut, so a token read
-from a file can end in a newline. Any other character the HTTP client refuses, and in a
-`withToken()` token any character outside printable ASCII and tab, raises
-`InvalidRequestHeader`, and nothing is sent. `headerName()` names the header; the
+from a file can end in a newline. An ASCII control character other than a tab,
+such as a line break inside the value, raises `InvalidRequestHeader`, and nothing is sent. `headerName()` names the header; the
 message does not, and the value is nowhere.
 It extends `TransportFailure`.
 
