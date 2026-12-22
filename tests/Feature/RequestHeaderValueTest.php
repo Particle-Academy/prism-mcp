@@ -163,3 +163,27 @@ it('does not repeat a header name a request cannot carry', function (): void {
         ->and($failure)->toBeInstanceOf(TransportFailure::class)
         ->and(mcpShownBy($failure))->not->toContain(MCP_HEADER_VALUE);
 });
+
+it('keeps the server and the header out of the message and gives them to the application', function (): void {
+    Http::fake();
+    config()->set('prism-mcp.servers.server-mark', [
+        'transport' => 'http',
+        'url' => 'https://mcp.test/mcp',
+        'headers' => ['X-Header-Mark' => "a\0b"],
+        'trust' => ['tools' => '*'],
+    ]);
+
+    $failure = null;
+    try {
+        PrismMcp::server('server-mark')->tools();
+    } catch (InvalidRequestHeader $e) {
+        $failure = $e;
+    }
+
+    expect($failure)->not->toBeNull()
+        ->and($failure->getMessage())->not->toContain('server-mark')
+        ->and($failure->getMessage())->not->toContain('X-Header-Mark')
+        ->and($failure->serverName())->toBe('server-mark')
+        ->and($failure->headerName())->toBe('X-Header-Mark');
+    Http::assertNothingSent();
+});
