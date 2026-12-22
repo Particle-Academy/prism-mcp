@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\HandlerStack;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Prism\Mcp\Exceptions\TransportFailure;
@@ -63,6 +64,53 @@ describe('on a real connection', function (): void {
 
         expect(boundedTransport($this->server->origin().'/mcp', 1_000)->send('{}'))->toBe('{"answer":true}')
             ->and($this->server->requests())->toHaveCount(2);
+    });
+
+    it('reads the answer after several redirects that each have a body, and counts every body', function (): void {
+        $this->server->answer([
+            ['match' => '/mcp', 'status' => 307, 'location' => '/one', 'body' => str_repeat('a', 400)],
+            ['match' => '/one', 'status' => 308, 'location' => '/two', 'body' => str_repeat('b', 400)],
+            ['match' => '/two', 'status' => 307, 'location' => '/landed', 'body' => str_repeat('c', 400)],
+        ], '{"answer":true}');
+        $url = $this->server->origin().'/mcp';
+
+        // 1,215 bytes in all.
+        expect(boundedTransport($url, 1_215)->send('{}'))->toBe('{"answer":true}')
+            ->and($this->server->requests())->toHaveCount(4)
+            ->and(refusedWithin(boundedTransport($url, 1_214))[0]?->getMessage())->toContain('transport limit')
+            ->and($this->server->requests())->toHaveCount(8);
+    });
+
+    it('reads the last answer alone when the application sends a request again, and counts both', function (): void {
+        $server = $this->server;
+        app(Factory::class)->globalMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, $options)
+            ->then(static function (mixed $first) use ($next, $request, $options, $server): mixed {
+                $server->answer(body: '{"answer":"second"}');
+
+                return $next($request, $options);
+            }));
+        $transport = static function (int $limit) use ($server): HttpTransport {
+            $server->answer(body: '{"answer":"the first"}');
+
+            return boundedTransport($server->origin().'/mcp', $limit);
+        };
+
+        // 22 bytes and 19.
+        expect($transport(41)->send('{}'))->toBe('{"answer":"second"}')
+            ->and($server->requests())->toHaveCount(2)
+            ->and(refusedWithin($transport(40))[0]?->getMessage())->toContain('transport limit')
+            ->and($server->requests())->toHaveCount(4);
+    });
+
+    it('stops at the limit when the application has an HTTP handler of its own', function (): void {
+        app(Factory::class)->globalOptions(['handler' => HandlerStack::create()]);
+        $this->server->answerRepeated(48, false);
+
+        [$failure, $grew] = refusedWithin(boundedTransport($this->server->origin().'/mcp', 1_000_000));
+
+        expect($failure?->getMessage())->toContain('transport limit')
+            ->and($grew)->toBeLessThan(8_000_000)
+            ->and($this->server->requests())->toHaveCount(1);
     });
 });
 
