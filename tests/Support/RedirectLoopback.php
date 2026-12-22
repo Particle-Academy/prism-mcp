@@ -107,7 +107,7 @@ final class RedirectLoopback
     }
 
     /**
-     * @param  list<array{match: string, status: int, location: string}>  $redirects
+     * @param  list<array{match: string, status: int, location: string, body?: string}>  $redirects
      */
     public function answer(array $redirects = [], string $body = '{}', string $contentType = 'application/json'): void
     {
@@ -116,6 +116,12 @@ final class RedirectLoopback
             'body' => $body,
             'contentType' => $contentType,
         ], JSON_UNESCAPED_SLASHES));
+    }
+
+    /** Answer every request with this many megabytes of spaces, sent in pieces. */
+    public function answerRepeated(int $megabytes, bool $gzip): void
+    {
+        file_put_contents($this->config, json_encode(['megabytes' => $megabytes, 'gzip' => $gzip]));
     }
 
     /**
