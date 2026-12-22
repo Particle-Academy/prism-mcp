@@ -2,8 +2,26 @@
 
 ## 0.3.1
 
-Changes that can affect a working application:
+**Breaking** changes, each of which can affect a working application:
 
+- **A pin or a gate that cannot work is refused.** A pin that is null, empty or not
+  text, as an unset environment value leaves it, raises `ServerNotConfigured` before
+  any request. Before, it was dropped and the tool was offered unpinned. A `gate`
+  that is not a name raises the same; before, every call was allowed. A pin for a
+  tool whose name is a number, given to `pinning()`, now holds.
+- **Two tools are never offered under one name.** If joining and shortening server
+  and tool names gives two tools the same name, `tools()` raises
+  `ServerNotConfigured`. Give one server another name, or trust only one of the tools.
+- A tool whose definition cannot be encoded as JSON, such as one with a number out
+  of range, is refused, pinned or not. The digest of the empty text is refused as a
+  pin. All other digests are unchanged.
+- `prism-mcp:pins` prints each tool name as a PHP string that holds exactly that
+  name. Characters that do not show are written as escapes.
+- The 8 MB response limit is counted while the response is read, after
+  decompression, and the transfer ends there.
+- Anything thrown while a request is sent, `TypeError` included, is a
+  `TransportFailure`. A timeout is recognised by its cURL error, not by words in the
+  message.
 - **A redirect to another origin is refused.** A redirect is followed only while
   the scheme, host and port stay the same as the configured URL, for at most
   five hops. A server that answers with any other redirect now raises
