@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Support;
 
-use php_user_filter;
 use RuntimeException;
 use stdClass;
 
@@ -19,19 +18,20 @@ use stdClass;
  * A stream resource rather than an object, because Laravel's faked responses
  * write to the sink with fwrite().
  */
-final class BoundedSink extends php_user_filter
+final class BoundedSink
 {
     private const FILTER = 'prism-mcp.bounded-sink';
 
     /** @var resource */
     private $stream;
 
-    private stdClass $state;
+    /** Shared with the filter: `limit`, and the `bytes` offered so far. */
+    private readonly stdClass $state;
 
-    public static function of(int $limit): self
+    public function __construct(int $limit)
     {
         if (! in_array(self::FILTER, stream_get_filters(), true)) {
-            stream_filter_register(self::FILTER, self::class);
+            stream_filter_register(self::FILTER, BoundedSinkFilter::class);
         }
 
         $stream = fopen('php://temp', 'w+');
@@ -40,12 +40,9 @@ final class BoundedSink extends php_user_filter
             throw new RuntimeException('No temporary stream could be opened.');
         }
 
-        $sink = new self;
-        $sink->stream = $stream;
-        $sink->state = (object) ['limit' => $limit, 'bytes' => 0];
-        stream_filter_append($stream, self::FILTER, STREAM_FILTER_WRITE, $sink->state);
-
-        return $sink;
+        $this->stream = $stream;
+        $this->state = (object) ['limit' => $limit, 'bytes' => 0];
+        stream_filter_append($stream, self::FILTER, STREAM_FILTER_WRITE, $this->state);
     }
 
     /** @return resource */
@@ -70,30 +67,5 @@ final class BoundedSink extends php_user_filter
     {
         ftruncate($this->stream, 0);
         rewind($this->stream);
-    }
-
-    /**
-     * @param  resource  $in
-     * @param  resource  $out
-     * @param  int  $consumed
-     */
-    #[\Override]
-    public function filter($in, $out, &$consumed, bool $closing): int
-    {
-        $passed = PSFS_FEED_ME;
-
-        while ($bucket = stream_bucket_make_writeable($in)) {
-            $this->params->bytes += $bucket->datalen;
-
-            if ($this->params->bytes > $this->params->limit) {
-                return PSFS_ERR_FATAL;
-            }
-
-            $consumed += $bucket->datalen;
-            stream_bucket_append($out, $bucket);
-            $passed = PSFS_PASS_ON;
-        }
-
-        return $passed;
     }
 }

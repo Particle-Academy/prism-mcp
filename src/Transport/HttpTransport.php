@@ -109,7 +109,7 @@ class HttpTransport implements Transport
     #[\Override]
     public function send(string $payload, array $headers = []): string
     {
-        $sink = BoundedSink::of($this->maxResponseBytes);
+        $sink = new BoundedSink($this->maxResponseBytes);
 
         try {
             $response = $this->request($sink)
@@ -169,6 +169,11 @@ class HttpTransport implements Transport
         }
 
         $body = $response->body();
+
+        // A response an application's middleware made was never written to the sink.
+        if (strlen($body) > $this->maxResponseBytes) {
+            throw TransportFailure::oversized($this->serverLabel, strlen($body), $this->maxResponseBytes);
+        }
 
         return str_contains((string) $response->header('Content-Type'), 'text/event-stream')
             ? $this->lastFrameOf($body)
