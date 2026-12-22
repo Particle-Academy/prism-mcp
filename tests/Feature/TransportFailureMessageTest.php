@@ -122,7 +122,7 @@ function mcpExpectNoSecretIn(Throwable $failure, string ...$secrets): void
     }
 }
 
-it('does not put a header value the HTTP client rejects in the failure', function (string $headers, string $value): void {
+it('does not put a header value with a line break or NUL in the failure', function (string $headers, string $value): void {
     $port = mcpDeadLoopbackPort();
 
     config()->set('prism-mcp.servers.acme', [

@@ -105,7 +105,7 @@ function stackParts(callable $handler): ?array
         : null;
 }
 
-it('reads the answer after a redirect and leaves the handler as it was', function (Closure $make): void {
+it('reads the answer after a redirect and leaves the handler as it was', function (Closure $make, array $counts): void {
     $counted = new ArrayObject;
     $handler = $make($counted);
     $parts = stackParts($handler);
@@ -130,16 +130,16 @@ it('reads the answer after a redirect and leaves the handler as it was', functio
     $this->server->answer(body: str_repeat('x', 5_000));
     expect((string) $other->get($this->server->origin().'/other')->getBody())->toBe(str_repeat('x', 5_000))
         ->and(stackParts($handler))->toBe($parts)
-        ->and($counted->getArrayCopy())->toBeIn([[], [1, 2, 3, 4, 5, 6]]);
+        ->and($counted->getArrayCopy())->toBe($counts);
 })->with([
     'a closure' => [static function (): Closure {
         $stack = HandlerStack::create();
 
         return static fn (mixed $request, array $options): mixed => $stack($request, $options);
-    }],
-    'a handler stack' => [static fn (): HandlerStack => HandlerStack::create()],
-    'a handler stack that counts its requests' => [countingStack(...)],
-    'a handler stack on PHP streams instead of curl' => [static fn (): HandlerStack => HandlerStack::create(new StreamHandler)],
+    }, []],
+    'a handler stack' => [static fn (): HandlerStack => HandlerStack::create(), []],
+    'a handler stack that counts its requests' => [countingStack(...), [1, 2, 3, 4, 5, 6]],
+    'a handler stack on PHP streams instead of curl' => [static fn (): HandlerStack => HandlerStack::create(new StreamHandler), []],
 ]);
 
 it('reads the second answer alone when the handler sends a request again', function (bool $closure, bool $keep, string $second): void {
