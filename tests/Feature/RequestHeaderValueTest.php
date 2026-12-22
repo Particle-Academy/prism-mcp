@@ -128,21 +128,21 @@ it('sends what a header can carry as it is', function (string $setting, string $
         ->and($this->server->requests()[0]['headers'][$header] ?? null)->toBe($before.$value);
 })->with('settings');
 
-it('refuses a token with a character outside ASCII, and still sends another header with one', function (): void {
-    $value = MCP_HEADER_VALUE."\u{00E9}";
-    $url = $this->server->origin().'/mcp';
+it('sends a character outside ASCII as it is', function (string $setting, string $header, string $before, string $character): void {
+    $value = MCP_HEADER_VALUE.$character.MCP_HEADER_VALUE.$character;
 
-    $failure = mcpFailureOf(mcpConnectionWith($url, 'token', $value));
-
-    expect($this->server->requests())->toBe([])
-        ->and($failure->code())->toBe('invalid_request_header')
-        ->and(mcpShownBy($failure))->not->toContain(MCP_HEADER_VALUE);
-
-    mcpFailureOf(mcpConnectionWith($url, 'headers', $value));
+    mcpFailureOf(mcpConnectionWith($this->server->origin().'/mcp', $setting, $value));
 
     expect($this->server->requests())->toHaveCount(1)
-        ->and($this->server->requests()[0]['headers']['X-Api-Key'] ?? null)->toBe($value);
-});
+        ->and($this->server->requests()[0]['headers'][$header] ?? null)->toBe($before.$value);
+})->with('settings')->with([
+    'accented, UTF-8' => ["\u{00E9}"],
+    'outside Latin-1, UTF-8' => ["\u{0142}"],
+    'byte 80' => ["\x80"],
+    'byte 85' => ["\x85"],
+    'byte A0' => ["\xA0"],
+    'byte FF' => ["\xFF"],
+]);
 
 it('checks every request, and an Authorization header the app sets after its token as the app set it', function (): void {
     $url = $this->server->origin().'/mcp';
