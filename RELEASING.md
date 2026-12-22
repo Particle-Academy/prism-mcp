@@ -17,10 +17,10 @@ proving the tag was tested, and proving the package actually became installable.
    git push origin v0.2.0
    ```
 
-   **The tag annotation is the changelog.** These packages ship no CHANGELOG
-   file, so what you write in the tag message is what a consumer reads on the
-   release page and what arrives in their inbox. The workflow publishes it
-   verbatim.
+   **The tag annotation is the release notes.** What you write in the tag message
+   is what a consumer reads on the release page and what arrives in their inbox;
+   the workflow publishes it verbatim. It has to agree with this version's entry
+   in `CHANGELOG.md`, which ships in the package.
 
    A lightweight tag — `git tag v0.2.0` with no `-a` and no message — FAILS the
    release step rather than publishing an empty release. If a version is worth
@@ -70,6 +70,10 @@ proving the tag was tested, and proving the package actually became installable.
    lightweight tag that format yields the *commit* message instead, so the check
    would read text the release will never publish and approve it. `--tag`
    refuses that case by name.
+
+The client reports its version to servers: set `client.version` in
+`config/prism-mcp.php`, and its fallback in `src/McpManager.php`, to the new
+version. A test compares the first with the newest entry in `CHANGELOG.md`.
 
 Composer takes the version from the tag, so there is nothing to bump in
 `composer.json` — and a `version` key there is refused, because it reintroduces

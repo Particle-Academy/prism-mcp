@@ -13,11 +13,11 @@ Changes that can affect a working application:
 - **Every configured header is part of the cache key for a tool list.** Before, a
   header such as `X-Tenant-Secret` was not, and values outside UTF-8 counted as
   equal, so a connection could be given the tool list of one with other
-  credentials. Its calls still went out with its own credentials. Tool lists are
-  fetched once more after the upgrade. A header whose value changes per request,
+  credentials. Its calls still went out with its own credentials. The tool lists
+  of connections with headers are fetched once more after the upgrade. A header whose value changes per request,
   such as a request id, means the list is fetched each time: add that one with
   Laravel's `Http::globalRequestMiddleware()` instead, which is not part of the
-  key.
+  key. Never add a credential or a tenant header there.
 - Spaces, tabs and line breaks at the ends of a header value that is a string are
   cut. A value with any other character the HTTP client refuses raises
   `InvalidRequestHeader` (code `invalid_request_header`, extends

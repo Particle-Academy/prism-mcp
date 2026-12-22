@@ -410,10 +410,12 @@ that `cacheScope: private`; keying on the URL alone would serve one principal's
 tools to another the moment a server forgot the label. Every configured header
 counts, since only the server knows which of them is a credential; a header whose
 value changes per request, such as a request id, means the list is fetched each
-time, unless it is added with `Http::globalRequestMiddleware()`. The key carries a
-hash, never the URL or a header value — cache keys end up in logs. A connection
-made with `client($url)` is named after the URL's host, or after a hash when no
-host can be read.
+time, unless it is added with `Http::globalRequestMiddleware()`. Never add a
+credential or a tenant header there: it is not part of the key, so one tenant's
+tool list would be served to another. The key carries a hash, never the URL or a
+header value — cache keys end up in logs. A connection made with `client($url)`
+is named after its `name` option or the URL's host, or `mcp` when no host can be
+read.
 
 **A failed connection does not repeat the URL.** The HTTP client's message for a
 refused connection, a timeout, a URL it cannot parse or a header value it will
@@ -488,7 +490,7 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 
 | Code | Raised when |
 |---|---|
-| `server_not_configured` | No such server, or it has no URL |
+| `server_not_configured` | No such server, it has no URL, a pin or gate cannot work, or two tools would share one name |
 | `server_not_trusted` | No trust declaration, or an empty allowlist |
 | `tool_definition_changed` | A pinned definition no longer matches |
 | `tool_denied` | The gate refused this call |
@@ -497,8 +499,8 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 | `mirrored_parameter_refused` | A tool's `x-mcp-header` annotations broke the rules, and it was named in the allowlist |
 | `unsupported_protocol_version` | The server speaks a different MCP era |
 | `unsupported_transport` | stdio, or an unknown transport |
-| `protocol_failure` | Malformed JSON-RPC, or a JSON-RPC error |
-| `transport_failure` | Unreachable, or a non-2xx status |
+| `protocol_failure` | Malformed JSON-RPC, a JSON-RPC error, or a pinned definition that cannot be encoded |
+| `transport_failure` | Unreachable, a non-2xx status, a redirect that was not followed, a response over the size limit, or anything else thrown while sending |
 | `invalid_request_header` | A configured header value holds a character that cannot be sent; no request was made |
 | `server_timed_out` | The bound was hit |
 

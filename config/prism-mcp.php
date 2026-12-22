@@ -17,7 +17,7 @@ return [
 
     'client' => [
         'name' => env('PRISM_MCP_CLIENT_NAME', env('APP_NAME', 'prism-mcp')),
-        'version' => '0.1.0',
+        'version' => '0.3.1',
     ],
 
     /*
