@@ -112,7 +112,7 @@ it('holds neither the URL nor the token when the HTTP client is set to throw on 
 
     expect($this->server->requests())->toHaveCount(1)
         ->and($failure)->toBeInstanceOf(TransportFailure::class)
-        ->and($failure->getMessage())->toBe('The MCP server [127.0.0.1] answered HTTP 500.');
+        ->and($failure->getMessage())->toBe('The MCP server answered HTTP 500.');
 
     $text = mcpEverythingIn($failure);
     expect($text)->not->toContain(MCP_EXPOSED_QUERY)
@@ -158,7 +158,7 @@ it('does not name a connection after a URL it cannot read a host from', function
 it('still names a connection after its host', function (): void {
     $failure = mcpCatch(fn () => PrismMcp::client($this->server->origin().'/mcp')->trustingEveryTool()->withoutCache()->tools());
 
-    expect($failure->getMessage())->toContain('[127.0.0.1]');
+    expect($failure->serverName())->toBe('127.0.0.1');
 });
 
 it('keeps two connections it cannot name apart in the cache', function (): void {
@@ -245,7 +245,7 @@ it('reports what the application throws while sending as a transport failure', f
     $failure = mcpCatch(fn () => PrismMcp::client($this->server->origin().'/mcp')->trustingEveryTool()->withoutCache()->tools());
 
     expect($failure::class)->toBe(TransportFailure::class)
-        ->and($failure->getMessage())->toBe('The MCP server [127.0.0.1] could not be read: the HTTP exchange failed.')
+        ->and($failure->getMessage())->toBe('The MCP server could not be read: the HTTP exchange failed.')
         ->and($failure->getPrevious())->toBeNull()
         ->and($this->server->requests())->toHaveCount($where === 'middleware' ? 0 : 1);
 })->with(['middleware', 'redirect hook']);
@@ -271,6 +271,6 @@ it('still loads an application class that overrides a failure with the parameter
     $output = stream_get_contents($pipes[1]);
     proc_close($process);
 
-    expect($output)->toContain('The MCP server [acme] could not be reached')
+    expect($output)->toContain('The MCP server could not be reached')
         ->and($output)->not->toContain(MCP_EXPOSED_QUERY);
 });
