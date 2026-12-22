@@ -41,7 +41,8 @@
   `InvalidRequestHeader` (code `invalid_request_header`, extends
   `TransportFailure`) before a request is made. A `withToken()` token may hold
   printable ASCII and tabs only; before, one with a character such as `é` was
-  sent. The message names the header, not its value.
+  sent. `headerName()` and `serverName()` name them; the
+  message does not, and the value is nowhere.
 - What is thrown while a request is sent reaches the application as a
   `TransportFailure` or `ServerTimedOut` with a fixed message. That includes an
   exception from the application's own HTTP middleware or `on_redirect` hook, and

@@ -8,19 +8,30 @@ namespace Prism\Mcp\Exceptions;
  * A configured header holds a character that cannot be sent, so no request
  * was made.
  *
- * It names the header and never its value. The HTTP client's own refusal
- * quotes the value, which is usually a credential.
+ * The message is fixed text, because the model can read it. The names are on
+ * serverName() and headerName(), for the application's own logs. The value is
+ * nowhere: the HTTP client's own refusal quotes it, and it is usually a
+ * credential.
  */
 class InvalidRequestHeader extends TransportFailure
 {
+    protected ?string $headerName = null;
+
     public static function named(string $server, string $header): self
     {
-        return new self(sprintf(
-            "The MCP server [%s] %s header contains a character that can't be sent in a request header. "
+        $failure = (new self(
+            "A configured header of the MCP server contains a character that can't be sent in a request header. "
             .'The request was not sent.',
-            $server,
-            $header,
-        ));
+        ))->concerning($server);
+        $failure->headerName = $header;
+
+        return $failure;
+    }
+
+    /** The configured header's name, for the application's own logs. */
+    public function headerName(): ?string
+    {
+        return $this->headerName;
     }
 
     #[\Override]

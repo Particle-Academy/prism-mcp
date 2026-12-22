@@ -429,7 +429,8 @@ log through them.
 breaks at the ends of a header value that is a string are cut, so a token read
 from a file can end in a newline. Any other character the HTTP client refuses, and in a
 `withToken()` token any character outside printable ASCII and tab, raises
-`InvalidRequestHeader`. It names the header, not its value, and nothing is sent.
+`InvalidRequestHeader`, and nothing is sent. `headerName()` names the header; the
+message does not, and the value is nowhere.
 It extends `TransportFailure`.
 
 Put credentials in headers (`withToken()`, `headers`), not in the URL's query
