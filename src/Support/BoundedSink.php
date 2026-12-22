@@ -27,9 +27,6 @@ final class BoundedSink
 {
     private const FILTER = 'prism-mcp.bounded-sink';
 
-    /** @var resource */
-    private $stream;
-
     /** Shared with the filters: `limit`, and the `bytes` offered so far. */
     private readonly stdClass $state;
 
@@ -40,7 +37,6 @@ final class BoundedSink
         }
 
         $this->state = (object) ['limit' => $limit, 'bytes' => 0];
-        $this->stream = $this->open();
     }
 
     /** @return resource An empty stream for one response. */
@@ -57,12 +53,6 @@ final class BoundedSink
         return $stream;
     }
 
-    /** @return resource The stream of a client that is given only one. */
-    public function stream()
-    {
-        return $this->stream;
-    }
-
     /** Bytes offered so far, the refused piece included. */
     public function bytes(): int
     {
@@ -72,14 +62,5 @@ final class BoundedSink
     public function exceeded(): bool
     {
         return $this->state->bytes > $this->state->limit;
-    }
-
-    /** Forget the body of a redirect in that one stream. What it sent still counts. */
-    public function discard(): void
-    {
-        if (is_resource($this->stream)) {
-            ftruncate($this->stream, 0);
-            rewind($this->stream);
-        }
     }
 }

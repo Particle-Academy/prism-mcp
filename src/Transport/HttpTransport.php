@@ -17,6 +17,7 @@ use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Support\BoundedSink;
+use Prism\Mcp\Support\BoundedSinkPath;
 use Throwable;
 
 /**
@@ -197,9 +198,9 @@ class HttpTransport implements Transport
         $request = $this->http
             ->timeout($this->timeoutSeconds)
             ->connectTimeout($this->connectTimeoutSeconds)
-            // The only stream there is when the application set an HTTP handler
-            // of its own, which replaces the middleware below.
-            ->sink($sink->stream())
+            // For an HTTP handler the application set, which replaces the
+            // middleware below: a path that is a new stream at every opening.
+            ->sink(BoundedSinkPath::of($sink))
             // Runs for each request the client makes, a redirect's next one
             // and an application's second attempt included.
             ->withMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, [...$options, 'sink' => $sink->open()]));
@@ -220,7 +221,7 @@ class HttpTransport implements Transport
                 $this->url,
                 fn (): TransportFailure => TransportFailure::redirected($this->serverLabel),
                 $hops,
-                $this->afterRedirect($sink, is_array($setting) ? ($setting['on_redirect'] ?? null) : null),
+                is_array($setting) ? ($setting['on_redirect'] ?? null) : null,
             ));
 
         return $request
@@ -231,18 +232,6 @@ class HttpTransport implements Transport
                 'Accept' => 'application/json, text/event-stream',
                 ...$this->sendableHeaders(),
             ]);
-    }
-
-    /** The application's own hook, after the redirect's body is dropped from the sink. */
-    protected function afterRedirect(BoundedSink $sink, mixed $hook): Closure
-    {
-        return static function (mixed $request, mixed $response, mixed $next) use ($sink, $hook): void {
-            $sink->discard();
-
-            if (is_callable($hook)) {
-                $hook($request, $response, $next);
-            }
-        };
     }
 
     /**
