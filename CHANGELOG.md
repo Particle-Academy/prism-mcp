@@ -84,6 +84,8 @@
   `serverName()` and `toolName()` on every `McpException`, `gateName()` on
   `ToolDenied`, and `rpcMessage` on `ProtocolFailure`. Codes and factory
   signatures are unchanged; code that matched message text needs updating.
+- The error for a server that speaks another protocol revision shows only values in
+  the form of a revision. The server's full list is on the exception.
 - Error text a server returns from a tool call, as an error result or as a
   JSON-RPC error message, is framed with at most 2048 UTF-8 bytes of it, cut on
   a whole character and followed by `[truncated]` when longer. The bytes are

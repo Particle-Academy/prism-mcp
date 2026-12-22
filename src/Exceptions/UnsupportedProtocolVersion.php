@@ -5,41 +5,78 @@ declare(strict_types=1);
 namespace Prism\Mcp\Exceptions;
 
 use Prism\Mcp\Enums\ProtocolVersion;
-use Prism\Mcp\Support\Legible;
+use SensitiveParameter;
 
 /**
  * Naming both sides is the whole point. "Unsupported protocol version" with no
  * numbers in it tells an operator nothing they can act on.
+ *
+ * What a server names is any text it likes, and a message goes to a log and to
+ * a terminal, so the message shows only values in the form of a revision and
+ * counts the rest. The whole list is on the exception.
  */
 class UnsupportedProtocolVersion extends McpException
 {
+    /** A revision is a date and nothing after it, a line feed included. */
+    private const REVISION = '/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/';
+
+    /** The most revisions the message shows. */
+    private const SHOWN = 10;
+
+    /** @var list<mixed> */
+    protected array $offeredVersions = [];
+
     /**
-     * @param  list<string>  $offered
+     * @param  list<mixed>  $offered
      */
-    public static function between(string $server, array $offered): self
+    public static function between(string $server, #[SensitiveParameter] array $offered): self
     {
-        return new self(sprintf(
+        $refused = (new self(sprintf(
             'The MCP server [%s] speaks [%s]. This client speaks [%s]. '
             .'Revisions before %s use the removed `initialize` handshake — a different protocol, not an older '
             .'one — so this is a refusal rather than a downgrade.',
             $server,
-            $offered === [] ? 'nothing it would name' : self::named($offered),
+            self::named($offered),
             implode(', ', ProtocolVersion::spoken()),
             ProtocolVersion::LATEST->value,
-        ));
+        )))->concerning($server);
+        $refused->offeredVersions = $offered;
+
+        return $refused;
     }
 
     /**
-     * The versions as the server wrote them, each on one line, and the first
-     * ten: this text goes to a log and to a terminal.
+     * Everything the server named, as it sent it: any text, of any length and
+     * number, and values that are not text. Empty when it named nothing.
      *
-     * @param  list<string>  $offered
+     * @return list<mixed>
+     */
+    public function offeredVersions(): array
+    {
+        return $this->offeredVersions;
+    }
+
+    /**
+     * @param  list<mixed>  $offered
      */
     private static function named(array $offered): string
     {
-        $named = implode(', ', array_map(Legible::name(...), array_slice($offered, 0, 10)));
+        $revisions = [];
 
-        return count($offered) > 10 ? sprintf('%s and %d more', $named, count($offered) - 10) : $named;
+        foreach ($offered as $value) {
+            if (count($revisions) < self::SHOWN && is_string($value) && preg_match(self::REVISION, $value) === 1) {
+                $revisions[] = $value;
+            }
+        }
+
+        $others = count($offered) - count($revisions);
+
+        return match (true) {
+            $offered === [] => 'nothing it would name',
+            $revisions === [] => $others === 1 ? '1 value that is not a protocol revision' : "{$others} values that are not protocol revisions",
+            $others === 0 => implode(', ', $revisions),
+            default => implode(', ', $revisions)." and {$others} other ".($others === 1 ? 'value' : 'values'),
+        };
     }
 
     /**

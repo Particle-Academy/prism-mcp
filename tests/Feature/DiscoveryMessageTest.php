@@ -28,7 +28,7 @@ it('keeps the versions a server names on one line and bounded', function (array 
 
     $message = discoveryMessage();
 
-    expect($message)->toContain('2024-01-01')
+    expect($message)->toContain('speaks [501 values that are not protocol revisions].')
         ->and(preg_match('/[\x00-\x1F\x7F]/', $message))->toBe(0)
         ->and(strlen($message))->toBeLessThan(3_000);
 })->with([

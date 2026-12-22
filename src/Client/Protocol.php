@@ -85,11 +85,8 @@ class Protocol
         $supported = $result['supportedVersions'] ?? null;
 
         if (is_array($supported)) {
-            /** @var list<string> $versions */
-            $versions = array_values(array_filter($supported, is_string(...)));
-
-            if (! in_array(ProtocolVersion::LATEST->value, $versions, true)) {
-                throw UnsupportedProtocolVersion::between($this->transport->label(), $versions);
+            if (! in_array(ProtocolVersion::LATEST->value, $supported, true)) {
+                throw UnsupportedProtocolVersion::between($this->transport->label(), array_values($supported));
             }
         }
 
@@ -238,16 +235,12 @@ class Protocol
 
     /**
      * @param  array<string, mixed>|null  $data
-     * @return list<string>
+     * @return list<mixed> Values that are not text included, so that they are counted.
      */
     protected function supportedFrom(?array $data): array
     {
         $supported = $data['supported'] ?? null;
 
-        if (! is_array($supported)) {
-            return [];
-        }
-
-        return array_values(array_filter($supported, is_string(...)));
+        return is_array($supported) ? array_values($supported) : [];
     }
 }

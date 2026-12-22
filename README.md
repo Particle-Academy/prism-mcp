@@ -519,7 +519,9 @@ SSE resumability and the GET stream endpoint are gone. Revisions from
 `2025-11-25` back are a different protocol wearing the same name.
 
 So a server on an older era is **refused by name** — an error stating what it
-speaks and what this client speaks — rather than silently downgraded. Legacy-era
+speaks and what this client speaks — rather than silently downgraded. The message
+shows at most ten values in the form of a revision and counts the others;
+`offeredVersions()` on the exception has everything the server named. Legacy-era
 support is [deferred](#deferred), not forgotten.
 
 Implemented from the revision, including the parts a client MUST do:
