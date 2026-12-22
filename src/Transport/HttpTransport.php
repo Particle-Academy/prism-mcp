@@ -52,9 +52,6 @@ class HttpTransport implements Transport
     /** @var array<string, string> */
     protected array $headers = [];
 
-    /** The value withToken() last set, so that only a token is held to printable ASCII. */
-    protected ?string $authorization = null;
-
     public function __construct(
         protected readonly HttpFactory $http,
         protected readonly string $url,
@@ -67,18 +64,6 @@ class HttpTransport implements Transport
     public function withHeaders(array $headers): static
     {
         $this->headers = [...$this->headers, ...$headers];
-
-        return $this;
-    }
-
-    /**
-     * Mark `$authorization` as a bearer token's header value: it may hold only
-     * printable ASCII and tabs. An `Authorization` header with another value is
-     * the application's own and is held to what the HTTP client accepts.
-     */
-    public function withTokenHeader(?string $authorization): static
-    {
-        $this->authorization = $authorization;
 
         return $this;
     }
@@ -259,12 +244,9 @@ class HttpTransport implements Transport
                 continue;
             }
 
-            $allowed = $name === 'Authorization' && $value === $this->authorization
-                ? '/^[\x20-\x7E\t]*$/D'
-                : '/^[\x20-\x7E\t\x80-\xFF]*$/D';
             $sendable[$name] = trim($value, " \t\r\n");
 
-            if (preg_match($allowed, $sendable[$name]) !== 1
+            if (preg_match('/^[\x20-\x7E\t\x80-\xFF]*$/D', $sendable[$name]) !== 1
                 && preg_match('/^[A-Za-z0-9\'`#$%&*+.^_|~!-]+$/D', (string) $name) === 1) {
                 throw InvalidRequestHeader::named($this->serverLabel, (string) $name);
             }
