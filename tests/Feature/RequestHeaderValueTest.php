@@ -25,7 +25,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    $this->server->stop();
+    $this->server->stop($this->status()->isFailure() || $this->status()->isError());
 });
 
 /** Where an app can put a credential: how it is set, the header it goes in, and the text before it. */

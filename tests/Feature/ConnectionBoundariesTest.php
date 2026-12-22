@@ -78,7 +78,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    $this->server->stop();
+    $this->server->stop($this->status()->isFailure() || $this->status()->isError());
     ini_set('zend.exception_ignore_args', (string) $this->ignoreArgs);
     ini_set('zend.exception_string_param_max_len', (string) $this->maxLength);
 });
@@ -90,8 +90,8 @@ it('holds neither the URL nor the token in a refused redirect', function (int $s
     $failure = mcpCatch(fn () => PrismMcp::client($url, ['name' => 'acme'])->trustingEveryTool()->withoutCache()
         ->withToken(MCP_EXPOSED_TOKEN)->tools());
 
-    expect($this->server->requests())->toHaveCount(1)
-        ->and($failure)->toBeInstanceOf(TransportFailure::class)
+    expect($failure)->toBeInstanceOf(TransportFailure::class, $failure::class.': '.$failure->getMessage())
+        ->and($this->server->requests())->toHaveCount(1, $failure::class.': '.$failure->getMessage())
         ->and($failure->getMessage())->toContain('redirect to a different origin')
         ->and($failure->getPrevious())->toBeNull();
 

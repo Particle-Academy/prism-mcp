@@ -27,8 +27,8 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    $this->origin->stop();
-    $this->elsewhere->stop();
+    $this->origin->stop($this->status()->isFailure() || $this->status()->isError());
+    $this->elsewhere->stop($this->status()->isFailure() || $this->status()->isError());
 });
 
 function mcpRedirectTransport(string $url): HttpTransport
