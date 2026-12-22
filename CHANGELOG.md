@@ -22,6 +22,12 @@
   decompression, and the transfer ends there. The limit covers one call as a whole:
   the bodies of redirects, and of every attempt when your own HTTP middleware sends
   the request again, count together.
+- In `$options['sink']`, a handler set in the request options and your global
+  middleware find a path, as text; a handler set with `setHandler()` finds a
+  stream. 0.3.0 set none. Pass the options on unchanged. If your handler does not
+  write the answer there, the size limit is checked only after the whole answer has
+  been read. A `sink` in `Http::globalOptions()` is replaced, so the answer is no
+  longer written to it.
 - Anything thrown while a request is sent, `TypeError` included, is a
   `TransportFailure`. A timeout is recognised by its cURL error, not by words in the
   message.
