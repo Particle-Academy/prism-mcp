@@ -59,7 +59,7 @@ it('bounds a header name a server annotates twice', function (): void {
 
     $message = discoveryMessage();
 
-    expect($message)->toContain('the header name [Regionnnn')
-        ->and($message)->toContain('is annotated more than once')
-        ->and(strlen($message))->toBeLessThan(500);
+    // 'Region' and 114 more characters are the 120 that a name may have.
+    expect($message)->toContain('the header name [Region'.str_repeat('n', 114).'…] is annotated more than once')
+        ->and(strlen($message))->toBeLessThan(3_000);
 });

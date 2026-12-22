@@ -48,7 +48,7 @@ final class BoundedSink
             throw new RuntimeException('No temporary stream could be opened.');
         }
 
-        stream_filter_append($stream, self::FILTER, STREAM_FILTER_WRITE, $this->state);
+        stream_filter_append($stream, self::FILTER, STREAM_FILTER_WRITE, ['state' => $this->state]);
 
         return $stream;
     }

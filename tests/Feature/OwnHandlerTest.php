@@ -78,14 +78,27 @@ function countingStack(ArrayObject $counted): HandlerStack
     return $stack;
 }
 
+/**
+ * The handler at the bottom of a stack and every middleware on it, with its name.
+ *
+ * @return array{mixed, mixed}|null null for a handler that is not a stack
+ */
+function stackParts(callable $handler): ?array
+{
+    return $handler instanceof HandlerStack
+        ? array_map(static fn (string $part): mixed => (new ReflectionProperty(HandlerStack::class, $part))->getValue($handler), ['handler', 'stack'])
+        : null;
+}
+
 it('reads the answer after a redirect and leaves the handler as it was', function (Closure $make): void {
     $counted = new ArrayObject;
     $handler = $make($counted);
-    $looks = $handler instanceof HandlerStack ? (string) $handler : '';
+    $parts = stackParts($handler);
     $transport = handledTransport($this->server, $handler);
 
     if (($refused = refusedByGuzzle($transport, $this->server)) !== null) {
-        expect($refused)->toBeTrue();
+        expect($refused)->toBeTrue()
+            ->and(stackParts($handler))->toBe($parts);
 
         return;
     }
@@ -101,7 +114,7 @@ it('reads the answer after a redirect and leaves the handler as it was', functio
     // Outside this package nothing is limited or kept.
     $this->server->answer(body: str_repeat('x', 5_000));
     expect((string) $other->get($this->server->origin().'/other')->getBody())->toBe(str_repeat('x', 5_000))
-        ->and($handler instanceof HandlerStack ? (string) $handler : '')->toBe($looks)
+        ->and(stackParts($handler))->toBe($parts)
         ->and($counted->getArrayCopy())->toBeIn([[], [1, 2, 3, 4, 5, 6]]);
 })->with([
     'a closure' => [static function (): Closure {
