@@ -156,8 +156,8 @@ its JSON does not read as a rewritten tool.
 A pin that is present but cannot work is refused before any request: one that is
 null or empty, as an unset environment value leaves it, or the digest of the
 empty text, which earlier releases printed for a definition they could not
-encode. A definition that cannot be encoded has no digest, so a pinned tool with
-one is refused too. The `gate` key follows the same rule: anything but a name or
+encode. A definition that cannot be encoded has no digest, so a trusted tool with
+one is refused, pinned or not: `tools()` raises `ProtocolFailure`. The `gate` key follows the same rule: anything but a name or
 null is refused.
 
 This is the one defence against a rug pull that actually holds, because it does
@@ -499,7 +499,7 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 | `mirrored_parameter_refused` | A tool's `x-mcp-header` annotations broke the rules, and it was named in the allowlist |
 | `unsupported_protocol_version` | The server speaks a different MCP era |
 | `unsupported_transport` | stdio, or an unknown transport |
-| `protocol_failure` | Malformed JSON-RPC, a JSON-RPC error, or a pinned definition that cannot be encoded |
+| `protocol_failure` | Malformed JSON-RPC, a JSON-RPC error, or a trusted tool whose definition cannot be encoded |
 | `transport_failure` | Unreachable, a non-2xx status, a redirect that was not followed, a response over the size limit, or anything else thrown while sending |
 | `invalid_request_header` | A configured header value holds a character that cannot be sent; no request was made |
 | `server_timed_out` | The bound was hit |

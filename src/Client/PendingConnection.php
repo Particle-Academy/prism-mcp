@@ -265,6 +265,9 @@ class PendingConnection
                 continue;
             }
 
+            // Throws when the definition cannot be encoded: without a digest nobody
+            // can review it once and tell later whether it changed.
+            $definition->digest();
             $this->config->trust->assertPinHolds($this->config->name, $definition);
 
             $tools[] = new RemoteTool(
