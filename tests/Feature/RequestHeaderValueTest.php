@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use Prism\Mcp\Client\PendingConnection;
+use Prism\Mcp\Exceptions\InvalidRequestHeader;
 use Prism\Mcp\Exceptions\McpException;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Facades\PrismMcp;
