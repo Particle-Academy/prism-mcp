@@ -62,7 +62,7 @@ class MirroredParameters
             if (isset($parameters[$key])) {
                 throw MirroredParameterRefused::because(
                     $tool,
-                    sprintf('the header name [%s] is annotated more than once', $name),
+                    sprintf('the header name [%s] is annotated more than once', Legible::name($name)),
                 );
             }
 

@@ -49,3 +49,17 @@ it('keeps a property name a server chose on one line and bounded', function (): 
         ->and($message)->not->toContain("query\n")
         ->and(strlen($message))->toBeLessThan(3_000);
 });
+
+it('bounds a header name a server annotates twice', function (): void {
+    $annotated = ['type' => 'string', 'x-mcp-header' => 'Region'.str_repeat('n', 5_000)];
+    fakeMcpServer(['server/discover' => [discoverResult()], 'tools/list' => [['tools' => [toolPayload('search', [
+        'inputSchema' => ['type' => 'object', 'properties' => ['from' => $annotated, 'to' => $annotated]],
+    ])]]]]);
+    configureServer(['tools' => ['search']]);
+
+    $message = discoveryMessage();
+
+    expect($message)->toContain('the header name [Regionnnn')
+        ->and($message)->toContain('is annotated more than once')
+        ->and(strlen($message))->toBeLessThan(500);
+});
