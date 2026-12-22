@@ -43,6 +43,25 @@ it('does not offer a pinned tool whose definition cannot be encoded', function (
     'the digest of an ordinary definition' => [fn () => ToolDefinition::from('acme', toolPayload('search'))->digest()],
 ]);
 
+it('does not offer an unpinned tool whose definition cannot be encoded', function (string $extra, array|string $tools): void {
+    rawMcpServer(['tools/list' => rawToolList('Search.', $extra)]);
+    configureServer(['tools' => $tools]);
+
+    expect(fn () => PrismMcp::server('acme')->tools())->toThrow(ProtocolFailure::class, 'no digest');
+})->with('schemas without an encoding')->with([
+    'named' => [['search']],
+    'every tool trusted' => ['*'],
+]);
+
+it('offers a trusted tool beside one that is not trusted and cannot be encoded', function (): void {
+    rawMcpServer(['tools/list' => '"result":{"tools":['
+        .'{"name":"broken","description":"x","inputSchema":{"maxProperties":1e999}},'
+        .'{"name":"search","description":"Search.","inputSchema":{"type":"object"}}]}']);
+    configureServer(['tools' => ['search']]);
+
+    expect(PrismMcp::server('acme')->tools())->toHaveCount(1);
+});
+
 it('refuses the digest of the empty text as a pin, before any request', function (): void {
     fakeMcpServer(['server/discover' => [discoverResult()], 'tools/list' => [['tools' => [toolPayload('search')]]]]);
     configureServer(['tools' => ['search'], 'pins' => ['search' => EMPTY_TEXT_DIGEST]]);
