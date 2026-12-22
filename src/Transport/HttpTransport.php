@@ -7,19 +7,17 @@ namespace Prism\Mcp\Transport;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
-use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Str;
-use InvalidArgumentException;
 use Prism\Mcp\Contracts\Transport;
 use Prism\Mcp\Exceptions\InvalidRequestHeader;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Support\BoundedSink;
-use RuntimeException;
+use Throwable;
 
 /**
  * Streamable HTTP, `2026-07-28`.
@@ -147,7 +145,7 @@ class HttpTransport implements Transport
         } catch (RequestException $e) {
             // The application set the HTTP client to throw on an error status.
             throw TransportFailure::status($this->serverLabel, $e->response->status());
-        } catch (HttpClientException|RuntimeException|InvalidArgumentException) {
+        } catch (Throwable) {
             if ($sink->exceeded()) {
                 throw TransportFailure::oversized($this->serverLabel, $sink->bytes(), $this->maxResponseBytes);
             }
@@ -306,14 +304,19 @@ class HttpTransport implements Transport
     }
 
     /**
-     * Guzzle reports timeouts through the same exception type as a refused
-     * connection, distinguishable only by the message. Matching on prose is
-     * exactly what decision 0004 argues against — so this is deliberately a
-     * conservative test, and being wrong costs a caller the wrong exception
-     * type rather than a wrong result.
+     * Laravel reports a timeout through the same exception type as a refused
+     * connection. They are told apart by the cURL error: its number where the
+     * client's exception gives it, and otherwise the number its message opens
+     * with. The rest of that message can quote a Location or the configured
+     * URL, so it is not searched.
      */
     protected function looksLikeTimeout(ConnectionException $e): bool
     {
-        return Str::contains(Str::lower($e->getMessage()), ['timed out', 'timeout']);
+        $cause = $e->getPrevious();
+        $context = $cause !== null && method_exists($cause, 'getHandlerContext') ? $cause->getHandlerContext() : null;
+
+        return is_array($context) && is_int($context['errno'] ?? null)
+            ? $context['errno'] === 28
+            : str_starts_with($e->getMessage(), 'cURL error 28:');
     }
 }
