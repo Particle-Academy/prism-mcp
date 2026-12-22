@@ -10,6 +10,8 @@ use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\McpManager;
 use Prism\Mcp\Support\ToolDefinition;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * `prism-mcp:pins` — read a server's tool definitions and print their digests.
@@ -45,7 +47,8 @@ class PinsCommand extends Command
         try {
             $definitions = $mcp->server($server)->client()->definitions();
         } catch (McpException $e) {
-            $this->components->error($e->getMessage());
+            // The message can carry a version or a name the server chose.
+            $this->components->error($this->clean($e->getMessage()));
 
             return self::FAILURE;
         }
@@ -76,7 +79,7 @@ class PinsCommand extends Command
         $digests = array_map($this->digestOf(...), $definitions);
 
         if ($this->option('json')) {
-            $this->line((string) json_encode(
+            $this->raw((string) json_encode(
                 array_combine(
                     array_map(fn (ToolDefinition $d): string => $d->name, $definitions),
                     $digests,
@@ -91,9 +94,9 @@ class PinsCommand extends Command
         $this->table(
             ['Tool', 'Digest', 'Description'],
             array_map(fn (ToolDefinition $d, ?string $digest): array => [
-                $this->clean($d->name),
+                OutputFormatter::escape($this->clean($d->name)),
                 $digest ?? '(none)',
-                $this->clean(mb_strimwidth($d->description, 0, 60, '…')),
+                OutputFormatter::escape($this->clean(mb_strimwidth($d->description, 0, 60, '…'))),
             ], $definitions, $digests),
         );
 
@@ -112,23 +115,23 @@ class PinsCommand extends Command
         $this->components->info('Paste into config/prism-mcp.php under this server:');
         $this->newLine();
 
-        $this->line("        'trust' => [");
-        $this->line('            '."'tools' => [".implode(', ', array_map(
-            fn (ToolDefinition $d): string => "'".$this->clean($d->name)."'",
+        $this->raw("        'trust' => [");
+        $this->raw('            '."'tools' => [".implode(', ', array_map(
+            fn (ToolDefinition $d): string => $this->literal($d->name),
             $definitions,
         )).'],');
-        $this->line("            'pins' => [");
+        $this->raw("            'pins' => [");
 
         foreach ($definitions as $definition) {
-            $this->line(sprintf(
-                "                '%s' => '%s',",
-                $this->clean($definition->name),
+            $this->raw(sprintf(
+                "                %s => '%s',",
+                $this->literal($definition->name),
                 $definition->digest(),
             ));
         }
 
-        $this->line('            ],');
-        $this->line('        ],');
+        $this->raw('            ],');
+        $this->raw('        ],');
         $this->newLine();
 
         $this->components->warn(
@@ -137,6 +140,32 @@ class PinsCommand extends Command
         );
 
         return self::SUCCESS;
+    }
+
+    /** One line without the console's own markup, so a tag in a name stays text. */
+    protected function raw(string $line): void
+    {
+        $this->output->writeln($line, OutputInterface::OUTPUT_RAW);
+    }
+
+    /**
+     * A name as a PHP string literal: exactly that name, and nothing but a
+     * string. Characters that do not show are written as escapes rather than
+     * dropped, since a pin for a shortened name belongs to no tool.
+     */
+    protected function literal(string $value): string
+    {
+        if (preg_match('/[\p{C}\x{2028}\x{2029}]/u', $value) !== 1) {
+            return "'".addcslashes($value, "'\\")."'";
+        }
+
+        return '"'.preg_replace_callback(
+            '/["\\\\$]|[\p{C}\x{2028}\x{2029}]/u',
+            fn (array $match): string => strlen($match[0]) === 1 && ctype_print($match[0])
+                ? '\\'.$match[0]
+                : sprintf('\u{%X}', mb_ord($match[0], 'UTF-8')),
+            $value,
+        ).'"';
     }
 
     /** The digest, or null for a definition that has none. */
