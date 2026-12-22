@@ -441,7 +441,8 @@ listener (Telescope, Pulse, an application's own) sees both.
 **Redirects stay on the configured origin.** A redirect is followed only while
 the scheme, host and port stay the same, for at most five hops; any other is
 refused. This includes a redirect from http to https on the same host: enter the
-https address.
+https address. Redirects your own HTTP handler or middleware follows by itself are
+not checked.
 
 The application's `allow_redirects` setting is read the way the HTTP client reads it
 and never widened: `false`, any other value that is not `true` or an array, an

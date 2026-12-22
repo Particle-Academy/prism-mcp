@@ -30,7 +30,8 @@
   five hops. A server that answers with any other redirect now raises
   `TransportFailure`, and the other server receives nothing. Before, it received
   configured headers such as `X-Api-Key`. This includes a redirect from http to
-  https on the same host: enter the https address.
+  https on the same host: enter the https address. Redirects your own HTTP handler
+  or middleware follows by itself are not checked.
 - **Every configured header is part of the cache key for a tool list.** Before, a
   header such as `X-Tenant-Secret` was not, and values outside UTF-8 counted as
   equal, so a connection could be given the tool list of one with other
