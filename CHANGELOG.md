@@ -13,8 +13,9 @@
   and tool names gives two tools the same name, `tools()` raises
   `ServerNotConfigured`. Give one server another name, or trust only one of the tools.
 - A tool whose definition cannot be encoded as JSON, such as one with a number out
-  of range, is refused, pinned or not. The digest of the empty text is refused as a
-  pin. All other digests are unchanged.
+  of range, is refused, pinned or not: `tools()` throws `ProtocolFailure`, which
+  names the tool, and returns none of the tools. The digest of the empty text is
+  refused as a pin. All other digests are unchanged.
 - `prism-mcp:pins` prints each tool name as a PHP string that holds exactly that
   name. Characters that do not show are written as escapes.
 - The 8 MB response limit is counted while the response is read, after
