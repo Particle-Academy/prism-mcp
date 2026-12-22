@@ -113,15 +113,18 @@ it('replaces an encoded surrogate and invalid bytes in an app-chosen server name
 
 it('refuses a reply that names a tool with a lone surrogate, framing nothing', function (): void {
     configureServer(['tools' => '*']);
-    Http::fake(['https://mcp.test/mcp' => function ($request) {
+    $listed = 0;
+    Http::fake(['https://mcp.test/mcp' => function ($request) use (&$listed) {
         $method = json_decode($request->body(), true)['method'] ?? '';
+        $listed += $method === 'tools/list' ? 1 : 0;
 
         return $method === 'server/discover'
             ? Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => discoverResult()])
             : Http::response('{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"a\ud800","description":"d","inputSchema":{"type":"object"}}]}}');
     }]);
 
-    expect(fn () => PrismMcp::server('acme')->tools())->toThrow(McpException::class);
+    expect(fn () => PrismMcp::server('acme')->tools())->toThrow(McpException::class)
+        ->and($listed)->toBe(1);
 });
 
 it('escapes the header on the error path too', function (): void {

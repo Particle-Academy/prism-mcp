@@ -118,18 +118,27 @@ describe('on a real connection', function (): void {
     });
 
     it('stops at the limit when the application has an HTTP handler of its own', function (): void {
-        app(Factory::class)->globalOptions(['handler' => HandlerStack::create()]);
+        $used = new ArrayObject;
+        $handler = HandlerStack::create();
+        $handler->push(static fn (callable $next): Closure => static function (mixed $request, array $options) use ($next, $used): mixed {
+            $used->append(true);
+
+            return $next($request, $options);
+        });
+        app(Factory::class)->globalOptions(['handler' => $handler]);
         $this->server->answerRepeated(48, false);
 
         [$failure, $grew] = refusedWithin(boundedTransport($this->server->origin().'/mcp', 1_000_000));
 
         // Guzzle 8 takes no handler as a request option and refuses the call
         // before anything is sent.
-        if (version_compare((string) InstalledVersions::getVersion('guzzlehttp/guzzle'), '8.0', '>=')) {
+        $refused = version_compare((string) InstalledVersions::getVersion('guzzlehttp/guzzle'), '8.0', '>=');
+        if ($refused) {
             expect($failure?->getMessage())->toBe(TransportFailure::exchange('acme')->getMessage())
                 ->and($failure?->getMessage())->not->toContain($this->server->origin())
                 ->and($failure?->getMessage())->not->toContain('handler')
-                ->and($this->server->requests())->toHaveCount(0);
+                ->and($this->server->requests())->toHaveCount(0)
+                ->and($used)->toHaveCount(0);
 
             // Without a handler of the application's own the limit holds.
             app(Factory::class)->globalOptions([]);
@@ -138,7 +147,8 @@ describe('on a real connection', function (): void {
 
         expect($failure?->getMessage())->toContain('transport limit')
             ->and($grew)->toBeLessThan(8_000_000)
-            ->and($this->server->requests())->toHaveCount(1);
+            ->and($this->server->requests())->toHaveCount(1)
+            ->and($used)->toHaveCount($refused ? 0 : 1);
     });
 });
 
@@ -148,30 +158,39 @@ function answeredWith(Response $response): void
     app(Factory::class)->globalMiddleware(static fn (callable $next): Closure => static fn (): mixed => Create::promiseFor($response));
 }
 
-/** A body that fails when it is read, like one the application streams and the server cuts off. */
-function unreadableBody(): FnStream
+/** A body that fails when it is read, like one the application streams and the server cuts off. Counts the attempts. */
+function unreadableBody(ArrayObject $reads): FnStream
 {
-    $fail = static fn (): never => throw new RuntimeException('BODY-TEXT https://mcp.test/mcp?key=BODY-KEY');
+    $fail = static function () use ($reads): never {
+        $reads->append(true);
+
+        throw new RuntimeException('BODY-TEXT https://mcp.test/mcp?key=BODY-KEY');
+    };
 
     return FnStream::decorate(Utils::streamFor('BODY-TEXT'), ['__toString' => $fail, 'read' => $fail, 'getContents' => $fail]);
 }
 
 it('reports the HTTP status of an answer whose body cannot be read', function (int $status): void {
-    answeredWith(new Response($status, [], unreadableBody()));
+    $reads = new ArrayObject;
+    answeredWith(new Response($status, [], unreadableBody($reads)));
 
+    // The status is enough: the body is not read at all.
     expect(refusedWithin(boundedTransport('https://mcp.test/mcp', 1_000))[0]?->getMessage())
-        ->toBe(TransportFailure::status('acme', $status)->getMessage());
+        ->toBe(TransportFailure::status('acme', $status)->getMessage())
+        ->and($reads)->toHaveCount(0);
 })->with([401, 500]);
 
 it('reports a body that cannot be read without the text of the error', function (): void {
-    answeredWith(new Response(200, [], unreadableBody()));
+    $reads = new ArrayObject;
+    answeredWith(new Response(200, [], unreadableBody($reads)));
 
     $failure = refusedWithin(boundedTransport('https://mcp.test/mcp', 1_000))[0];
 
     expect($failure?->getMessage())->toBe(TransportFailure::exchange('acme')->getMessage())
         ->and($failure?->serverName())->toBe('acme')
         ->and($failure?->getPrevious())->toBeNull()
-        ->and((string) $failure)->not->toContain('BODY-');
+        ->and((string) $failure)->not->toContain('BODY-')
+        ->and($reads)->toHaveCount(1);
 });
 
 it('reports the limit for an answer the application made itself', function (): void {

@@ -64,6 +64,18 @@ function sendsTwice(callable $next, Closure $between, ArrayObject $kept): Closur
     };
 }
 
+/** PHP streams instead of curl, counting the requests that reach them. */
+function countedStreams(ArrayObject $used): Closure
+{
+    $streams = new StreamHandler;
+
+    return static function (mixed $request, array $options) use ($streams, $used): mixed {
+        $used->append(true);
+
+        return $streams($request, $options);
+    };
+}
+
 /** Counts its requests from the moment the stack was put together. */
 function countingStack(ArrayObject $counted): HandlerStack
 {
@@ -184,9 +196,10 @@ it('counts every attempt of the handler against the one limit', function (): voi
 
 it('reads the second answer alone and counts both on PHP streams', function (): void {
     $server = $this->server;
-    $transport = static function (int $limit) use ($server): HttpTransport {
+    $used = new ArrayObject;
+    $transport = static function (int $limit) use ($server, $used): HttpTransport {
         $server->answer(body: '{"answer":"the first"}');
-        $stack = HandlerStack::create(new StreamHandler);
+        $stack = HandlerStack::create(countedStreams($used));
         $stack->push(static fn (callable $next): Closure => sendsTwice($next, static fn () => $server->answer(body: '{"answer":"second"}'), new ArrayObject));
 
         return handledTransport($server, $stack, $limit);
@@ -201,11 +214,13 @@ it('reads the second answer alone and counts both on PHP streams', function (): 
     // 22 bytes and 19.
     expect($transport(41)->send('{}'))->toBe('{"answer":"second"}')
         ->and(fn () => $transport(40)->send('{}'))->toThrow(TransportFailure::class, 'transport limit')
-        ->and($server->requests())->toHaveCount(4);
+        ->and($server->requests())->toHaveCount(4)
+        ->and($used)->toHaveCount(4);
 });
 
 it('stops at the limit on PHP streams', function (): void {
-    $transport = handledTransport($this->server, HandlerStack::create(new StreamHandler), 1_000_000);
+    $used = new ArrayObject;
+    $transport = handledTransport($this->server, HandlerStack::create(countedStreams($used)), 1_000_000);
 
     if (($refused = refusedByGuzzle($transport, $this->server)) !== null) {
         expect($refused)->toBeTrue();
@@ -224,7 +239,8 @@ it('stops at the limit on PHP streams', function (): void {
 
     // The number is what was read before the transfer was ended.
     expect(preg_match('/at least ([0-9,]+) bytes, over the 1,000,000-byte transport limit/', $message, $read))->toBe(1)
-        ->and((int) str_replace(',', '', $read[1]))->toBeLessThan(1_100_000);
+        ->and((int) str_replace(',', '', $read[1]))->toBeLessThan(1_100_000)
+        ->and($used)->toHaveCount(1);
 });
 
 it('counts the answer of a mock handler once', function (): void {

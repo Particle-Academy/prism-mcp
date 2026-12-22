@@ -156,7 +156,8 @@ it('names no server when the transport fails', function (int|string $answer): vo
         'url' => 'https://mcp.test/mcp',
         'trust' => ['tools' => '*'],
     ]);
-    Http::fake(['https://mcp.test/mcp' => function ($request) use ($answer) {
+    $failed = 0;
+    Http::fake(['https://mcp.test/mcp' => function ($request) use ($answer, &$failed) {
         $payload = json_decode($request->body(), true);
         $method = $payload['method'] ?? '';
         $id = $payload['id'] ?? 1;
@@ -167,6 +168,8 @@ it('names no server when the transport fails', function (int|string $answer): vo
             return Http::response(['jsonrpc' => '2.0', 'id' => $id, 'result' => $result]);
         }
 
+        $failed++;
+
         return match ($answer) {
             'timeout' => throw new ConnectionException('cURL error 28: Operation timed out'),
             'unreachable' => throw new ConnectionException('cURL error 6: Could not resolve host'),
@@ -176,7 +179,8 @@ it('names no server when the transport fails', function (int|string $answer): vo
 
     $text = modelReads(fn () => PrismMcp::server(MFM_SERVER)->tools()[0]->handle(query: 'q'));
 
-    expect($text)->toContain('MCP server');
+    expect($text)->toContain('MCP server')
+        ->and($failed)->toBe(1);
     expectNoChosenValueOutsideFrames($text);
 })->with([500, 'timeout', 'unreachable']);
 
@@ -221,7 +225,8 @@ it('caps framed error text at 2048 bytes on a character boundary, before any esc
 it('keeps the configured URL out of every exception in the chain when the transport fails', function (string $answer): void {
     $url = 'https://user:secretmark@mcp.test/mcp?token=secretmark#secretmark';
     config()->set('prism-mcp.servers.acme', ['transport' => 'http', 'url' => $url, 'trust' => ['tools' => '*']]);
-    Http::fake(['*' => function ($request) use ($answer, $url) {
+    $failed = 0;
+    Http::fake(['*' => function ($request) use ($answer, $url, &$failed) {
         $payload = json_decode($request->body(), true);
         $method = $payload['method'] ?? '';
 
@@ -230,6 +235,8 @@ it('keeps the configured URL out of every exception in the chain when the transp
 
             return Http::response(['jsonrpc' => '2.0', 'id' => $payload['id'] ?? 1, 'result' => $result]);
         }
+
+        $failed++;
 
         // The HTTP client's own message ends with the URL it was given.
         throw new ConnectionException(match ($answer) {
@@ -246,7 +253,8 @@ it('keeps the configured URL out of every exception in the chain when the transp
         $failure = $e;
     }
 
-    expect($failure)->not->toBeNull();
+    expect($failure)->not->toBeNull()
+        ->and($failed)->toBe(1);
     for ($link = $failure; $link !== null; $link = $link->getPrevious()) {
         expect(str_contains($link->getMessage(), 'secretmark'))->toBeFalse($link::class.': '.$link->getMessage());
     }

@@ -63,9 +63,15 @@ it('reports anything thrown while sending as a transport failure', function (Thr
 ]);
 
 it('does not read a timeout out of a URL', function (string $message, ?int $errno): void {
-    Http::fake(fn () => throw connectionFailure($message, $errno));
+    $thrown = 0;
+    Http::fake(function () use ($message, $errno, &$thrown): never {
+        $thrown++;
 
-    expect(sendingFailure())->toBeInstanceOf(TransportFailure::class);
+        throw connectionFailure($message, $errno);
+    });
+
+    expect(sendingFailure())->toBeInstanceOf(TransportFailure::class)
+        ->and($thrown)->toBe(1);
 })->with([
     'a refused connection' => ['cURL error 7: Failed to connect for https://mcp.test/mcp?timeout=30', 7],
     'a refused redirect' => ['Redirect URI, ftp://x/timeout, does not use one of the allowed redirect protocols: http, https', null],

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use Prism\Mcp\Exceptions\MirroredParameterRefused;
 use Prism\Mcp\Facades\PrismMcp;
 
@@ -101,9 +102,12 @@ it('still excludes a malformed tool when the list came from cache', function ():
     configureServer(['tools' => '*']);
 
     PrismMcp::server('acme')->tools();
+    $sent = count(Http::recorded());
 
     $client = PrismMcp::server('acme')->client();
 
     expect($client->definitions())->toHaveCount(1)
-        ->and($client->excluded())->toHaveKey('bad');
+        ->and($client->excluded())->toHaveKey('bad')
+        ->and($sent)->toBe(2)
+        ->and(count(Http::recorded()))->toBe($sent);
 });

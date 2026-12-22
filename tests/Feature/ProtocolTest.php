@@ -234,7 +234,12 @@ it('does not call an unreachable server a timeout', function (): void {
     // A timeout is retryable and a refused connection usually is not, so a
     // caller wants to branch on the difference. Guzzle folds both into one
     // exception type, which is why this row exists.
-    Http::fake(fn () => throw new ConnectionException('Could not resolve host'));
+    $thrown = 0;
+    Http::fake(function () use (&$thrown): never {
+        $thrown++;
+
+        throw new ConnectionException('Could not resolve host');
+    });
 
     $failure = null;
 
@@ -246,7 +251,8 @@ it('does not call an unreachable server a timeout', function (): void {
 
     expect($failure)->not->toBeNull()
         ->and($failure)->not->toBeInstanceOf(ServerTimedOut::class)
-        ->and($failure->code())->toBe('transport_failure');
+        ->and($failure->code())->toBe('transport_failure')
+        ->and($thrown)->toBe(1);
 });
 
 it('walks every page of a paginated tool list', function (): void {

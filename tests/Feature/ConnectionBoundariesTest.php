@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -116,7 +117,9 @@ it('holds neither the URL nor the token when the HTTP client is set to throw on 
 
     $text = mcpEverythingIn($failure);
     expect($text)->not->toContain(MCP_EXPOSED_QUERY)
-        ->and($text)->not->toContain(MCP_EXPOSED_TOKEN);
+        ->and($text)->not->toContain(MCP_EXPOSED_TOKEN)
+        // The setting was in force: the client on its own throws for this answer.
+        ->and(fn () => Http::post($this->server->origin().'/mcp'))->toThrow(RequestException::class);
 });
 
 it('searches every frame but the ones of this file, which hold what the test passed in', function (): void {
@@ -167,8 +170,10 @@ it('keeps two connections it cannot name apart in the cache', function (): void 
 });
 
 it('never serves one credential the tools of another', function (string $header, string $first, string $second): void {
-    Http::fake(function ($request) use ($header, $first) {
+    $lists = 0;
+    Http::fake(function ($request) use ($header, $first, &$lists) {
         $payload = json_decode($request->body(), true);
+        $lists += $payload['method'] === 'tools/list' ? 1 : 0;
         $tool = $request->header($header)[0] === $first ? 'first_tool' : 'second_tool';
 
         return Http::response(['jsonrpc' => '2.0', 'id' => $payload['id'], 'result' => $payload['method'] === 'tools/list'
@@ -184,7 +189,8 @@ it('never serves one credential the tools of another', function (string $header,
     expect($names($first)[0])->toContain('first_tool')
         ->and($names($second)[0])->toContain('second_tool')
         // Served from the cache the second time, so the first answer was kept.
-        ->and($names($first)[0])->toContain('first_tool');
+        ->and($names($first)[0])->toContain('first_tool')
+        ->and($lists)->toBe(2);
 
     $key = PrismMcp::client('https://mcp.test/mcp')->withHeaders([$header => $first])->config()->toolCacheKey();
     expect($key)->not->toContain($first)

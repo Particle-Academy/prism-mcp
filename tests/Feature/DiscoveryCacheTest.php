@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Facades\PrismMcp;
 
 beforeEach(function (): void {
@@ -35,11 +36,20 @@ it('serves a warm cache without even negotiating', function (): void {
 
     PrismMcp::server('acme')->tools();
 
-    Http::fake(fn () => throw new RuntimeException('the network should not have been touched'));
+    $touched = 0;
+    Http::fake(function () use (&$touched): never {
+        $touched++;
+
+        throw new RuntimeException('the network should not have been touched');
+    });
 
     // The cache sits IN FRONT of discovery, not behind it. A cache that still
     // paid for a handshake would halve the saving for no reason.
-    expect(PrismMcp::server('acme')->tools())->toHaveCount(1);
+    expect(PrismMcp::server('acme')->tools())->toHaveCount(1)
+        ->and($touched)->toBe(0)
+        // Without the cache the same call does reach the network.
+        ->and(fn () => PrismMcp::server('acme')->withoutCache()->tools())->toThrow(TransportFailure::class)
+        ->and($touched)->toBe(1);
 });
 
 it('honours the server ttl when configuration does not override it', function (): void {
@@ -74,6 +84,8 @@ it('takes the tightest ttl across paginated pages', function (): void {
     PrismMcp::server('acme')->tools();
 
     $key = PrismMcp::server('acme')->config()->toolCacheKey();
+
+    expect(cache()->has($key))->toBeTrue();
 
     // Caching for the longest TTL seen would outlive the shortest-lived page,
     // which is the same as ignoring that page's TTL entirely.
