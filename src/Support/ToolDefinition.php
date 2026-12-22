@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Support;
 
+use JsonException;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use stdClass;
 
@@ -29,6 +30,7 @@ class ToolDefinition
         public readonly string $description,
         public readonly array $inputSchema,
         public readonly array $annotations,
+        protected readonly string $server = '',
     ) {}
 
     /**
@@ -65,6 +67,7 @@ class ToolDefinition
             description: is_string($description) ? $description : '',
             inputSchema: $inputSchema,
             annotations: $annotations,
+            server: $server,
         );
     }
 
@@ -87,6 +90,12 @@ class ToolDefinition
      * because `Support\Json` never discarded it — this line covers the top level,
      * where the value may also be a default this class supplied rather than
      * anything the server sent.
+     *
+     * A definition that has no JSON encoding has no digest. JSON can carry the
+     * number `1e999`, which PHP reads as INF and cannot write back; hashing the
+     * failed encoding would give all such definitions one digest.
+     *
+     * @throws ProtocolFailure
      */
     public function digest(): string
     {
@@ -98,11 +107,19 @@ class ToolDefinition
             'inputSchema' => $this->inputSchema === [] ? new stdClass : $this->inputSchema,
         ];
 
-        return 'sha256:'.substr(
-            hash('sha256', (string) json_encode(self::sortDeep($material), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
-            0,
-            32,
-        );
+        try {
+            $encoded = json_encode(
+                self::sortDeep($material),
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+            );
+        } catch (JsonException) {
+            throw ProtocolFailure::malformed($this->server, sprintf(
+                'the definition of the tool [%s] cannot be encoded as JSON, so it has no digest',
+                Legible::name($this->name),
+            ));
+        }
+
+        return 'sha256:'.substr(hash('sha256', $encoded), 0, 32);
     }
 
     /**

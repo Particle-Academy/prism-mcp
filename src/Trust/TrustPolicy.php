@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Trust;
 
+use Prism\Mcp\Exceptions\ServerNotConfigured;
 use Prism\Mcp\Exceptions\ServerNotTrusted;
 use Prism\Mcp\Exceptions\ToolDefinitionChanged;
 use Prism\Mcp\Support\ToolDefinition;
@@ -27,6 +28,9 @@ use Prism\Mcp\Support\ToolDefinition;
  */
 class TrustPolicy
 {
+    /** The digest of the empty text, which no definition has. */
+    protected const EMPTY_TEXT_DIGEST = 'sha256:e3b0c44298fc1c149afbf4c8996fb924';
+
     /**
      * @param  list<string>|null  $allowedTools  null = undeclared, [] = declared empty
      * @param  array<string, string>  $pins  tool name => expected definition digest
@@ -128,6 +132,22 @@ class TrustPolicy
 
         if ($this->allowedTools === []) {
             throw ServerNotTrusted::emptyAllowlist($server);
+        }
+    }
+
+    /**
+     * Fails when a configured pin cannot be the digest of any definition.
+     *
+     * Earlier releases printed the digest of the empty text for a definition
+     * they could not encode, so a pin with that value was never a reading of
+     * the tool.
+     */
+    public function assertPinsUsable(string $server): void
+    {
+        foreach ($this->pins as $tool => $pin) {
+            if ($pin === self::EMPTY_TEXT_DIGEST) {
+                throw ServerNotConfigured::unusablePin($server, (string) $tool);
+            }
         }
     }
 

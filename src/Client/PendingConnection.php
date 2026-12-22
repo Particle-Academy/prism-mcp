@@ -207,6 +207,7 @@ class PendingConnection
     public function tools(): array
     {
         $this->config->trust->assertDeclaredFor($this->config->name);
+        $this->config->trust->assertPinsUsable($this->config->name);
 
         $client = $this->client();
         $definitions = $client->definitions();

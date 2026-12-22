@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
+use Prism\Mcp\Support\Legible;
+
 class ServerNotConfigured extends McpException
 {
     public static function named(string $server): self
@@ -21,6 +23,20 @@ class ServerNotConfigured extends McpException
             'The MCP server [%s] has no `url`. An http server needs one; there is no default worth guessing.',
             $server,
         ));
+    }
+
+    /**
+     * A pin that is present but can never hold. Ignoring it would leave the
+     * tool unpinned while the configuration says otherwise.
+     */
+    public static function unusablePin(string $server, string $tool): self
+    {
+        return (new self(sprintf(
+            'The pin for the tool [%s] on the MCP server [%s] is not the digest of a definition. Read the '
+            .'definition, then record its digest with `php artisan prism-mcp:pins`, or remove the pin.',
+            Legible::name($tool),
+            $server,
+        )))->concerning($server, $tool);
     }
 
     #[\Override]

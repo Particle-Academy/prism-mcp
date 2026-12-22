@@ -6,6 +6,7 @@ namespace Prism\Mcp\Console\Commands;
 
 use Illuminate\Console\Command;
 use Prism\Mcp\Exceptions\McpException;
+use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\McpManager;
 use Prism\Mcp\Support\ToolDefinition;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -72,11 +73,13 @@ class PinsCommand extends Command
             return self::SUCCESS;
         }
 
+        $digests = array_map($this->digestOf(...), $definitions);
+
         if ($this->option('json')) {
             $this->line((string) json_encode(
                 array_combine(
                     array_map(fn (ToolDefinition $d): string => $d->name, $definitions),
-                    array_map(fn (ToolDefinition $d): string => $d->digest(), $definitions),
+                    $digests,
                 ),
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES,
             ));
@@ -87,12 +90,24 @@ class PinsCommand extends Command
         $this->newLine();
         $this->table(
             ['Tool', 'Digest', 'Description'],
-            array_map(fn (ToolDefinition $d): array => [
+            array_map(fn (ToolDefinition $d, ?string $digest): array => [
                 $this->clean($d->name),
-                $d->digest(),
+                $digest ?? '(none)',
                 $this->clean(mb_strimwidth($d->description, 0, 60, '…')),
-            ], $definitions),
+            ], $definitions, $digests),
         );
+
+        foreach ($definitions as $index => $definition) {
+            if ($digests[$index] === null) {
+                $this->components->warn("The tool [{$this->clean($definition->name)}] has no digest: its definition cannot be encoded as JSON. It cannot be pinned and is left out below.");
+            }
+        }
+
+        $definitions = array_values(array_filter($definitions, fn (int $index): bool => $digests[$index] !== null, ARRAY_FILTER_USE_KEY));
+
+        if ($definitions === []) {
+            return self::FAILURE;
+        }
 
         $this->components->info('Paste into config/prism-mcp.php under this server:');
         $this->newLine();
@@ -122,6 +137,16 @@ class PinsCommand extends Command
         );
 
         return self::SUCCESS;
+    }
+
+    /** The digest, or null for a definition that has none. */
+    protected function digestOf(ToolDefinition $definition): ?string
+    {
+        try {
+            return $definition->digest();
+        } catch (ProtocolFailure) {
+            return null;
+        }
     }
 
     /**
