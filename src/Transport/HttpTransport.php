@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Transport;
 
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\HttpClientException;
@@ -17,6 +18,7 @@ use Prism\Mcp\Exceptions\InvalidRequestHeader;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
+use Prism\Mcp\Support\BoundedSink;
 use RuntimeException;
 
 /**
@@ -41,8 +43,9 @@ class HttpTransport implements Transport
      *
      * A timeout bounds how LONG a server can take. Nothing otherwise bounds how
      * MUCH it can send, and the whole body is decoded into memory — so a server
-     * answering with a gigabyte exhausts the worker before any tool-level size
-     * check gets a chance to run. 8 MB is far above any legitimate tool list and
+     * answering with a gigabyte would exhaust the worker before any tool-level
+     * size check gets a chance to run. Counted while the body is read, after
+     * decompression; see BoundedSink. 8 MB is far above any legitimate tool list and
      * far below anything that hurts.
      */
     protected int $maxResponseBytes = 8_388_608;
@@ -108,12 +111,19 @@ class HttpTransport implements Transport
     #[\Override]
     public function send(string $payload, array $headers = []): string
     {
+        $sink = BoundedSink::of($this->maxResponseBytes);
+
         try {
-            $response = $this->request()
+            $response = $this->request($sink)
                 ->withHeaders($headers)
                 ->withBody($payload, 'application/json')
                 ->post($this->url);
         } catch (ConnectionException $e) {
+            // Ended by the sink, which the client reports as a failed transfer.
+            if ($sink->exceeded()) {
+                throw TransportFailure::oversized($this->serverLabel, $sink->bytes(), $this->maxResponseBytes);
+            }
+
             // Laravel folds a timeout, a refused connection, and a redirect the
             // client would not complete (too many hops, a non-http scheme) into
             // ConnectionException. A timeout is retryable and the rest usually
@@ -138,12 +148,20 @@ class HttpTransport implements Transport
             // The application set the HTTP client to throw on an error status.
             throw TransportFailure::status($this->serverLabel, $e->response->status());
         } catch (HttpClientException|RuntimeException|InvalidArgumentException) {
+            if ($sink->exceeded()) {
+                throw TransportFailure::oversized($this->serverLabel, $sink->bytes(), $this->maxResponseBytes);
+            }
+
             // Anything else thrown while sending: a Location or configured URL
             // the client cannot parse, a header value it will not send, an
             // application's own middleware. Callers catch McpException, and
             // the exception is not kept: its message can carry the configured
             // URL or a header value verbatim.
             throw TransportFailure::exchange($this->serverLabel);
+        }
+
+        if ($sink->exceeded()) {
+            throw TransportFailure::oversized($this->serverLabel, $sink->bytes(), $this->maxResponseBytes);
         }
 
         // Anything but a 2xx is not an answer. A 3xx arrives here when the
@@ -153,10 +171,6 @@ class HttpTransport implements Transport
         }
 
         $body = $response->body();
-
-        if (strlen($body) > $this->maxResponseBytes) {
-            throw TransportFailure::oversized($this->serverLabel, strlen($body), $this->maxResponseBytes);
-        }
 
         return str_contains((string) $response->header('Content-Type'), 'text/event-stream')
             ? $this->lastFrameOf($body)
@@ -170,11 +184,12 @@ class HttpTransport implements Transport
         return $this;
     }
 
-    protected function request(): PendingRequest
+    protected function request(BoundedSink $sink): PendingRequest
     {
         $request = $this->http
             ->timeout($this->timeoutSeconds)
-            ->connectTimeout($this->connectTimeoutSeconds);
+            ->connectTimeout($this->connectTimeoutSeconds)
+            ->sink($sink->stream());
 
         // An application that turned redirects off everywhere keeps them off
         // here, and one that allows fewer hops keeps its lower limit.
@@ -192,7 +207,7 @@ class HttpTransport implements Transport
                 $this->url,
                 fn (): TransportFailure => TransportFailure::redirected($this->serverLabel),
                 $hops,
-                is_array($setting) ? ($setting['on_redirect'] ?? null) : null,
+                $this->afterRedirect($sink, is_array($setting) ? ($setting['on_redirect'] ?? null) : null),
             ));
 
         return $request
@@ -203,6 +218,18 @@ class HttpTransport implements Transport
                 'Accept' => 'application/json, text/event-stream',
                 ...$this->sendableHeaders(),
             ]);
+    }
+
+    /** The application's own hook, after the redirect's body is dropped from the sink. */
+    protected function afterRedirect(BoundedSink $sink, mixed $hook): Closure
+    {
+        return static function (mixed $request, mixed $response, mixed $next) use ($sink, $hook): void {
+            $sink->discard();
+
+            if (is_callable($hook)) {
+                $hook($request, $response, $next);
+            }
+        };
     }
 
     /**

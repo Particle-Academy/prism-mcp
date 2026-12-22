@@ -389,6 +389,8 @@ retryable and the other usually is not.
 **A large server cannot exhaust a worker.** A timeout bounds how *long* a server
 may take; a separate 8 MB transport bound covers how *much* it may send, because
 the body is decoded into memory before any tool-level size check can look at it.
+It is counted while the response is read, after decompression, and the transfer
+ends there.
 
 **Cache entries are keyed on credentials, not just the URL.** A server may
 legitimately return a different tool list per caller and only some of them label

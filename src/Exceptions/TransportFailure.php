@@ -55,12 +55,13 @@ class TransportFailure extends McpException
     /**
      * A timeout bounds how long a server may take. This bounds how much it may
      * send — the other half, and the one nothing else covers, because the body
-     * is decoded into memory before any tool-level check can look at it.
+     * is decoded into memory before any tool-level check can look at it. `$bytes`
+     * is what was read before the transfer was ended.
      */
     public static function oversized(string $server, int $bytes, int $limit): self
     {
         return (new self(sprintf(
-            'The MCP server sent a %s-byte response, over the %s-byte transport limit.',
+            'The MCP server sent at least %s bytes, over the %s-byte transport limit.',
             number_format($bytes),
             number_format($limit),
         )))->concerning($server);
