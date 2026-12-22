@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use Composer\InstalledVersions;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Prism\Mcp\Exceptions\TransportFailure;
@@ -108,11 +113,92 @@ describe('on a real connection', function (): void {
 
         [$failure, $grew] = refusedWithin(boundedTransport($this->server->origin().'/mcp', 1_000_000));
 
+        // Guzzle 8 takes no handler as a request option and refuses the call
+        // before anything is sent.
+        if (version_compare((string) InstalledVersions::getVersion('guzzlehttp/guzzle'), '8.0', '>=')) {
+            expect($failure?->getMessage())->toBe(TransportFailure::exchange('acme')->getMessage())
+                ->and($failure?->getMessage())->not->toContain($this->server->origin())
+                ->and($failure?->getMessage())->not->toContain('handler')
+                ->and($this->server->requests())->toHaveCount(0);
+
+            // Without a handler of the application's own the limit holds.
+            app(Factory::class)->globalOptions([]);
+            [$failure, $grew] = refusedWithin(boundedTransport($this->server->origin().'/mcp', 1_000_000));
+        }
+
         expect($failure?->getMessage())->toContain('transport limit')
             ->and($grew)->toBeLessThan(8_000_000)
             ->and($this->server->requests())->toHaveCount(1);
     });
 });
+
+/** The application's own middleware answers every request with this response. */
+function answeredWith(Response $response): void
+{
+    app(Factory::class)->globalMiddleware(static fn (callable $next): Closure => static fn (): mixed => Create::promiseFor($response));
+}
+
+/** A body that fails when it is read, like one the application streams and the server cuts off. */
+function unreadableBody(): FnStream
+{
+    $fail = static fn (): never => throw new RuntimeException('BODY-TEXT https://mcp.test/mcp?key=BODY-KEY');
+
+    return FnStream::decorate(Utils::streamFor('BODY-TEXT'), ['__toString' => $fail, 'read' => $fail, 'getContents' => $fail]);
+}
+
+it('reports the HTTP status of an answer whose body cannot be read', function (int $status): void {
+    answeredWith(new Response($status, [], unreadableBody()));
+
+    expect(refusedWithin(boundedTransport('https://mcp.test/mcp', 1_000))[0]?->getMessage())
+        ->toBe(TransportFailure::status('acme', $status)->getMessage());
+})->with([401, 500]);
+
+it('reports a body that cannot be read without the text of the error', function (): void {
+    answeredWith(new Response(200, [], unreadableBody()));
+
+    $failure = refusedWithin(boundedTransport('https://mcp.test/mcp', 1_000))[0];
+
+    expect($failure?->getMessage())->toBe(TransportFailure::exchange('acme')->getMessage())
+        ->and($failure?->serverName())->toBe('acme')
+        ->and($failure?->getPrevious())->toBeNull()
+        ->and((string) $failure)->not->toContain('BODY-');
+});
+
+it('reports the limit for an answer the application made itself', function (): void {
+    answeredWith(new Response(200, [], str_repeat('x', 1_001)));
+
+    expect(refusedWithin(boundedTransport('https://mcp.test/mcp', 1_000))[0]?->getMessage())
+        ->toBe(TransportFailure::oversized('acme', 1_001, 1_000)->getMessage());
+});
+
+it('gives every redirect and every attempt an empty stream of its own', function (bool $twice, array $paths): void {
+    $seen = $streams = $before = [];
+    if ($twice) {
+        app(Factory::class)->globalMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, $options)
+            ->then(static fn (): mixed => $next($request, $options)));
+    }
+    Http::fake(function (mixed $request, array $options) use (&$seen, &$streams, &$before): mixed {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+        $seen[] = $path;
+        // Held here, so that no number is given out twice.
+        $streams[] = $options['sink'];
+        $before[] = stream_get_contents($options['sink'], offset: 0);
+
+        return match ($path) {
+            '/mcp' => Http::response('moved', 307, ['Location' => 'https://mcp.test/two']),
+            '/two' => Http::response('moved', 307, ['Location' => 'https://mcp.test/landed']),
+            default => Http::response('{"answer":true}'),
+        };
+    });
+
+    expect(boundedTransport('https://mcp.test/mcp', 1_000)->send('{}'))->toBe('{"answer":true}')
+        ->and($seen)->toBe($paths)
+        ->and(array_unique($before))->toBe([''])
+        ->and(array_unique(array_map(get_resource_id(...), $streams)))->toHaveCount(count($paths));
+})->with([
+    'two redirects' => [false, ['/mcp', '/two', '/landed']],
+    'two redirects, every request sent twice' => [true, ['/mcp', '/mcp', '/two', '/two', '/landed', '/landed']],
+]);
 
 it('takes a response of exactly the limit and refuses one byte more', function (): void {
     Http::fake(['https://mcp.test/exact' => Http::response(str_repeat('x', 1_000)), 'https://mcp.test/over' => Http::response(str_repeat('x', 1_001))]);
