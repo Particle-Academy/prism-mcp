@@ -87,7 +87,9 @@ it('refuses a value a header cannot carry before it sends a request', function (
     expect($this->server->requests())->toBe([])
         ->and($failure->code())->toBe('invalid_request_header')
         ->and($failure)->toBeInstanceOf(TransportFailure::class)
-        ->and($failure->getMessage())->toBe("The MCP server [acme] {$header} header contains a character that can't be sent in a request header. The request was not sent.")
+        ->and($failure->getMessage())->toBe("A configured header of the MCP server contains a character that can't be sent in a request header. The request was not sent.")
+        ->and($failure->serverName())->toBe('acme')
+        ->and($failure->headerName())->toBe($header)
         ->and($failure->getPrevious())->toBeNull()
         ->and(mcpShownBy($failure))->not->toContain(MCP_HEADER_VALUE);
 
