@@ -33,7 +33,7 @@ class TrustPolicy
 
     /**
      * @param  list<string>|null  $allowedTools  null = undeclared, [] = declared empty
-     * @param  array<string, string>  $pins  tool name => expected definition digest
+     * @param  array<array-key, mixed>  $pins  tool name => expected definition digest, as given; see assertPinsUsable()
      */
     protected function __construct(
         protected readonly ?array $allowedTools,
@@ -75,10 +75,11 @@ class TrustPolicy
     public static function fromConfig(array $config): self
     {
         $tools = $config['tools'] ?? null;
+        // Kept as given: a pin that cannot work is refused by
+        // assertPinsUsable(), not dropped here.
         $pins = $config['pins'] ?? [];
-
-        /** @var array<string, string> $pins */
-        $pins = is_array($pins) ? array_filter($pins, is_string(...)) : [];
+        // Something other than a list of pins is one unusable pin for every tool.
+        $pins = is_array($pins) ? $pins : ['*' => null];
 
         if ($tools === '*') {
             return self::everyTool($pins);
@@ -107,7 +108,8 @@ class TrustPolicy
      */
     public function withPins(array $pins): self
     {
-        return new self($this->allowedTools, $this->everyTool, [...$this->pins, ...$pins]);
+        // Not a spread, which would renumber a tool name made of digits.
+        return new self($this->allowedTools, $this->everyTool, array_replace($this->pins, $pins));
     }
 
     /**
@@ -136,7 +138,8 @@ class TrustPolicy
     }
 
     /**
-     * Fails when a configured pin cannot be the digest of any definition.
+     * Fails when a configured pin cannot be the digest of any definition: it is
+     * not a text, or an empty one, as an unset environment value leaves it.
      *
      * Earlier releases printed the digest of the empty text for a definition
      * they could not encode, so a pin with that value was never a reading of
@@ -145,10 +148,17 @@ class TrustPolicy
     public function assertPinsUsable(string $server): void
     {
         foreach ($this->pins as $tool => $pin) {
-            if ($pin === self::EMPTY_TEXT_DIGEST) {
-                throw ServerNotConfigured::unusablePin($server, (string) $tool);
-            }
+            self::usablePin($server, (string) $tool, $pin);
         }
+    }
+
+    protected static function usablePin(string $server, string $tool, mixed $pin): string
+    {
+        if (! is_string($pin) || trim($pin) === '' || $pin === self::EMPTY_TEXT_DIGEST) {
+            throw ServerNotConfigured::unusablePin($server, $tool);
+        }
+
+        return $pin;
     }
 
     public function allows(string $tool): bool
@@ -180,12 +190,11 @@ class TrustPolicy
      */
     public function assertPinHolds(string $server, ToolDefinition $definition): void
     {
-        $expected = $this->pins[$definition->name] ?? null;
-
-        if ($expected === null) {
+        if (! array_key_exists($definition->name, $this->pins)) {
             return;
         }
 
+        $expected = self::usablePin($server, $definition->name, $this->pins[$definition->name]);
         $actual = $definition->digest();
 
         if (! hash_equals($expected, $actual)) {
@@ -195,7 +204,7 @@ class TrustPolicy
 
     public function hasPinFor(string $tool): bool
     {
-        return isset($this->pins[$tool]);
+        return array_key_exists($tool, $this->pins);
     }
 
     /**

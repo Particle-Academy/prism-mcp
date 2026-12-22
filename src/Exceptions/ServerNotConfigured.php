@@ -39,6 +39,16 @@ class ServerNotConfigured extends McpException
         )))->concerning($server, $tool);
     }
 
+    /** A gate that is present but not a name. Ignoring it would allow every call. */
+    public static function unusableGate(string $server): self
+    {
+        return (new self(sprintf(
+            'The `gate` of the MCP server [%s] is not a gate name or a class name. Name one there, pass a gate '
+            .'object to `usingGate()`, or leave it null to allow every call to a trusted tool.',
+            $server,
+        )))->concerning($server);
+    }
+
     #[\Override]
     public function code(): string
     {

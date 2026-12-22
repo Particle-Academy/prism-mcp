@@ -61,6 +61,11 @@ class ServerConfig
             : [];
 
         $cacheTtl = $config['cache_ttl'] ?? null;
+        $gate = $config['gate'] ?? null;
+
+        if ($gate !== null && ! is_string($gate)) {
+            throw ServerNotConfigured::unusableGate($name);
+        }
 
         return new self(
             name: $name,
@@ -72,7 +77,7 @@ class ServerConfig
             maxResultBytes: is_numeric($config['max_result_bytes'] ?? null)
                 ? (int) $config['max_result_bytes']
                 : 262_144,
-            gate: is_string($config['gate'] ?? null) ? $config['gate'] : null,
+            gate: $gate,
             frameResults: (bool) ($config['frame_results'] ?? true),
         );
     }

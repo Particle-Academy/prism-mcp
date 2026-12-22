@@ -153,6 +153,13 @@ model will read. It deliberately excludes annotations, which the spec already
 tells clients to distrust, and it sorts keys recursively so a server reordering
 its JSON does not read as a rewritten tool.
 
+A pin that is present but cannot work is refused before any request: one that is
+null or empty, as an unset environment value leaves it, or the digest of the
+empty text, which earlier releases printed for a definition they could not
+encode. A definition that cannot be encoded has no digest, so a pinned tool with
+one is refused too. The `gate` key follows the same rule: anything but a name or
+null is refused.
+
 This is the one defence against a rug pull that actually holds, because it does
 not depend on recognising malice — only on noticing change.
 
