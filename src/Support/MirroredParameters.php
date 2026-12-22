@@ -151,24 +151,18 @@ class MirroredParameters
         return match ($type) {
             'boolean' => match (true) {
                 is_bool($value) => $value ? 'true' : 'false',
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not a boolean and cannot be mirrored as one', $name),
-                ),
+                default => throw MirroredParameterRefused::wrongType($tool, 'boolean'),
             },
             'integer' => match (true) {
                 is_int($value) => (string) $value,
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not an integer and cannot be mirrored as one', $name),
-                ),
+                // A finite whole number within 2^53 is an integer, as JSON
+                // carries it; -0.0 is sent as "0".
+                is_float($value) && is_finite($value) && floor($value) === $value && abs($value) <= 2.0 ** 53 => (string) (int) $value,
+                default => throw MirroredParameterRefused::wrongType($tool, 'integer'),
             },
             default => match (true) {
                 is_string($value) => $value,
-                default => throw MirroredParameterRefused::because(
-                    $tool,
-                    sprintf('the [%s] argument is not a string and cannot be mirrored as one', $name),
-                ),
+                default => throw MirroredParameterRefused::wrongType($tool, 'string'),
             },
         };
     }

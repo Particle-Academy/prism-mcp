@@ -20,19 +20,15 @@ class TransportFailure extends McpException
      */
     public static function unreachable(string $server, string $detail, ?Throwable $previous = null): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] could not be reached, or the HTTP exchange did not complete.',
-            $server,
-        ));
+        return (new self('The MCP server could not be reached, or the HTTP exchange did not complete.'))->concerning($server);
     }
 
     public static function status(string $server, int $status): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] answered HTTP %d.',
-            $server,
+        return (new self(sprintf(
+            'The MCP server answered HTTP %d.',
             $status,
-        ));
+        )))->concerning($server);
     }
 
     /**
@@ -41,10 +37,7 @@ class TransportFailure extends McpException
      */
     public static function redirected(string $server): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] answered with a redirect to a different origin; it was not followed.',
-            $server,
-        ));
+        return (new self('The MCP server answered with a redirect to a different origin; it was not followed.'))->concerning($server);
     }
 
     /**
@@ -56,10 +49,7 @@ class TransportFailure extends McpException
      */
     public static function exchange(string $server): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] could not be read: the HTTP exchange failed.',
-            $server,
-        ));
+        return (new self('The MCP server could not be read: the HTTP exchange failed.'))->concerning($server);
     }
 
     /**
@@ -69,12 +59,11 @@ class TransportFailure extends McpException
      */
     public static function oversized(string $server, int $bytes, int $limit): self
     {
-        return new self(sprintf(
-            'The MCP server [%s] sent a %s-byte response, over the %s-byte transport limit.',
-            $server,
+        return (new self(sprintf(
+            'The MCP server sent a %s-byte response, over the %s-byte transport limit.',
             number_format($bytes),
             number_format($limit),
-        ));
+        )))->concerning($server);
     }
 
     #[\Override]

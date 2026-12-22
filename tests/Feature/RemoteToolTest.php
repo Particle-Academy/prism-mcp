@@ -153,7 +153,9 @@ it('lets the gate refuse a tool that trust already allowed', function (): void {
     // this actor may not run it).
     expect($refusal)->not->toBeNull()
         ->and($refusal->code())->toBe('tool_denied')
-        ->and($refusal->getMessage())->toContain('deny-all');
+        ->and($refusal->gateName())->toBe('deny-all')
+        ->and($refusal->toolName())->toBe('search')
+        ->and($refusal->serverName())->toBe('acme');
 });
 
 it('reports a tool-level error as a tool failure, not a transport one', function (): void {

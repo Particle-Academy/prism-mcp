@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Prism\Mcp\Enums\ProtocolVersion;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
@@ -77,6 +78,31 @@ it('names both sides when the server speaks a different era', function (): void 
         ->and($refusal->getMessage())->toContain('2026-07-28');
 });
 
+it('knows the five newest revisions and speaks only the newest', function (): void {
+    expect(array_map(fn (ProtocolVersion $version): string => $version->value, ProtocolVersion::cases()))
+        ->toBe(['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'])
+        ->and(ProtocolVersion::spoken())->toBe(['2026-07-28']);
+});
+
+it('refuses a server that offers only an older revision, naming it', function (string $version): void {
+    fakeMcpServer([
+        'server/discover' => [['supportedVersions' => [$version]]],
+    ]);
+
+    $refusal = null;
+
+    try {
+        PrismMcp::server('acme')->tools();
+    } catch (UnsupportedProtocolVersion $e) {
+        $refusal = $e;
+    }
+
+    expect($refusal)->not->toBeNull()
+        ->and($refusal->code())->toBe('unsupported_protocol_version')
+        ->and($refusal->getMessage())->toContain($version)
+        ->and($refusal->getMessage())->toContain('2026-07-28');
+})->with(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']);
+
 it('turns a -32022 rejection into the same honest refusal', function (): void {
     fakeMcpServer([
         'server/discover' => [[
@@ -127,8 +153,18 @@ it('still reports an unrelated -32601 as itself', function (): void {
         ]],
     ]);
 
-    expect(fn () => PrismMcp::server('acme')->tools())
-        ->toThrow(ProtocolFailure::class, 'tools/list');
+    $failure = null;
+
+    try {
+        PrismMcp::server('acme')->tools();
+    } catch (ProtocolFailure $e) {
+        $failure = $e;
+    }
+
+    expect($failure)->toBeInstanceOf(ProtocolFailure::class)
+        ->and($failure->getMessage())->toContain('JSON-RPC error -32601')
+        // The server's own words are kept for the application, not the message.
+        ->and($failure->rpcMessage)->toBe('The method [tools/list] was not found.');
 });
 
 it('refuses a response whose id does not match the request', function (): void {
