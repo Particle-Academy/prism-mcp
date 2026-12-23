@@ -163,6 +163,12 @@ If a server you configured may have redirected to another address, replace the k
   `0`). Fractions, NaN, infinities, booleans and larger floats are refused.
 - The table, the errors and the warnings of `prism-mcp:pins` show console tags in a
   server's text as text.
+- The table and the warnings of `prism-mcp:pins` show a tool name with a quote, a
+  backslash, a hidden character, or a space that is easily missed as a quoted string,
+  with hidden characters and such spaces written as escapes. In a description,
+  control and format characters, tag characters and U+E0100 to U+E01EF are written as
+  escapes too, except U+200D and line breaks. Before, control and format characters
+  were left out of both. This does not cover every character that can go unseen.
 - A mirrored parameter whose header name is a number, such as `12`, is sent.
   Before, a call with it failed and nothing was sent.
 - An event stream is read one line at a time, so one of many empty lines no longer takes
@@ -191,9 +197,10 @@ Documentation:
 Known limits:
 
 - The response limit does not bound the memory: decoding an answer needs more than its
-  bytes. A process with 128 MB can end on an answer that is inside the 8 MB. For a
-  server you don't control, set `max_response_bytes` lower. The README has measured
-  numbers.
+  bytes. A process with 128 MB can end on an answer that is inside the 8 MB. A lower
+  `max_response_bytes` does not prevent that: a tool list can come in up to 100 pages,
+  the limit counts each page by itself, and their memory adds up. The README has
+  measured numbers.
 - With Guzzle 8, a `handler` in the options of Laravel's HTTP client, for example in `Http::globalOptions()`, makes every call fail before anything is sent, as it did in 0.3.0: Guzzle 8 does not accept that option. With Guzzle 7 it works. On Guzzle 8, use no handler of your own, global middleware, or `setHandler()` in your own HTTP client factory.
 
 ## 0.3.0

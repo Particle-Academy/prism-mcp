@@ -138,8 +138,8 @@ class PendingConnection
     /**
      * Read less from this server in one call than the 8 MB of the default, or more.
      *
-     * Decoding an answer needs more memory than its bytes, so a lower limit is the
-     * setting for a server you do not control.
+     * Decoding an answer needs more memory than its bytes, and each page of a tool
+     * list counts by itself. The README has measured numbers.
      *
      * @param  mixed  $bytes  a whole number of 1 or more; anything else is refused here
      *

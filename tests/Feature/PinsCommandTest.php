@@ -71,7 +71,7 @@ it('does not require the tools to be trusted first', function (): void {
     expect($code)->toBe(0)->and($output)->toContain('sha256:');
 });
 
-it('strips terminal escapes from server-authored text', function (): void {
+it('lets no terminal escape in server-authored text through', function (): void {
     // Everything printed except the digest was written by the party being
     // inspected. A terminal renders ANSI escapes, so a description carrying
     // them could repaint this table — move the cursor, recolour a line, hide a

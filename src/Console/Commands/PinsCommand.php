@@ -10,7 +10,6 @@ use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\McpManager;
 use Prism\Mcp\Support\ToolDefinition;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -48,7 +47,7 @@ class PinsCommand extends Command
             $definitions = $mcp->server($server)->client()->definitions();
         } catch (McpException $e) {
             // The message can carry a version or a name the server chose.
-            $this->components->error($this->text($e->getMessage()));
+            $this->message('error', $this->clean($e->getMessage()));
 
             return self::FAILURE;
         }
@@ -66,7 +65,7 @@ class PinsCommand extends Command
                 // Named and not found is worth saying. Silently returning fewer
                 // rows than were asked for is how somebody pins three of four
                 // tools and believes they pinned all of them.
-                $this->components->warn("The server [{$server}] does not publish a tool named [{$this->text($missing)}].");
+                $this->message('warn', "The server [{$server}] does not publish a tool named [{$this->shown($missing)}].");
             }
         }
 
@@ -94,15 +93,15 @@ class PinsCommand extends Command
         $this->table(
             ['Tool', 'Digest', 'Description'],
             array_map(fn (ToolDefinition $d, ?string $digest): array => [
-                $this->text($d->name),
+                $this->cell($this->shown($d->name)),
                 $digest ?? '(none)',
-                $this->text(mb_strimwidth($d->description, 0, 60, '…')),
+                $this->cell($this->clean(mb_strimwidth($d->description, 0, 60, '…'))),
             ], $definitions, $digests),
         );
 
         foreach ($definitions as $index => $definition) {
             if ($digests[$index] === null) {
-                $this->components->warn("The tool [{$this->text($definition->name)}] has no digest: its definition cannot be encoded as JSON. It cannot be pinned and is left out below.");
+                $this->message('warn', "The tool [{$this->shown($definition->name)}] has no digest: its definition cannot be encoded as JSON. It cannot be pinned and is left out below.");
             }
         }
 
@@ -142,10 +141,57 @@ class PinsCommand extends Command
         return self::SUCCESS;
     }
 
-    /** Text for the console's own output, in which a tag stays text. */
-    protected function text(string $value): string
+    /**
+     * A message that holds text a server chose, looking like the console's own
+     * errors and warnings. Not one of those: they read the message as markup and
+     * drop repeated spaces and backslashes. This prints it as it is.
+     */
+    private function message(string $kind, string $message): void
     {
-        return OutputFormatter::escape($this->clean($value));
+        $this->newLine();
+        $this->output->write($kind === 'error' ? '  <fg=white;bg=red> ERROR </> ' : '  <fg=black;bg=yellow> WARN </> ');
+        $this->raw($message);
+        $this->newLine();
+    }
+
+    /**
+     * Text for a table cell, in which a tag stays text. Symfony's own
+     * `OutputFormatter::escape()` misses some of several brackets in a row in
+     * many versions this package allows, and can end the text with NUL bytes.
+     */
+    private function cell(string $value): string
+    {
+        return str_replace(['<', '>'], ['\\<', '\\>'], $value);
+    }
+
+    /**
+     * A name for a person to read: as it is, or as a quoted string where it has
+     * a quote, a backslash, a character literal() escapes, a variation selector
+     * of the supplementary range, or a space that is easily missed. So such a
+     * name does not look like another one.
+     */
+    private function shown(string $name): string
+    {
+        $name = mb_scrub($name, 'UTF-8');
+        $escaped = '[\p{C}\x{2028}\x{2029}\x{E0100}-\x{E01EF}]|[^\P{Zs} ]|\A | \z|(?<= ) ';
+
+        if (preg_match("/{$escaped}/u", $name) !== 1) {
+            return strpbrk($name, '\'"\\') === false ? $name : $this->literal($name);
+        }
+
+        return '"'.preg_replace_callback(
+            "/[\"\\\\\$]|{$escaped}/u",
+            fn (array $match): string => in_array($match[0], ['"', '\\', '$'], true)
+                ? '\\'.$match[0]
+                : self::codepoint($match[0]),
+            $name,
+        ).'"';
+    }
+
+    /** A character as an escape in a PHP string. */
+    private static function codepoint(string $character): string
+    {
+        return sprintf('\u{%X}', mb_ord($character, 'UTF-8'));
     }
 
     /** One line without the console's own markup, so a tag in a name stays text. */
@@ -186,7 +232,7 @@ class PinsCommand extends Command
     }
 
     /**
-     * Strip control characters from server-authored text before it reaches a terminal.
+     * Write out hidden characters of server-authored text before it reaches a terminal.
      *
      * Everything printed here except the digest was written by whoever operates
      * that server, and this package's whole premise is that they are not
@@ -194,9 +240,19 @@ class PinsCommand extends Command
      * could repaint this table — moving the cursor, recolouring a line, hiding
      * a row. The output of a command whose entire job is "look at this before
      * you trust it" must not be paintable by the party being inspected.
+     *
+     * Written out rather than dropped, because the model gets them: control and
+     * format characters, tag characters and the variation selectors of the
+     * supplementary range. This does not cover every character that can go
+     * unseen. U+200D and U+FE00 to U+FE0F, which emoji use, stay as they are.
+     * Line breaks are dropped.
      */
     protected function clean(string $value): string
     {
-        return (string) preg_replace('/[\p{Cc}\p{Cf}]/u', '', $value);
+        return (string) preg_replace_callback(
+            '/(?!\x{200D})[\p{Cc}\p{Cf}\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}\x{2060}-\x{2064}\x{206A}-\x{206F}\x{200B}\x{FEFF}]/u',
+            fn (array $match): string => self::codepoint($match[0]),
+            str_replace(["\r", "\n"], '', $value),
+        );
     }
 }

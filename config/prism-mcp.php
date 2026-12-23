@@ -51,8 +51,8 @@ return [
         // The most bytes a server may send in one call, counted after
         // decompression; over this the call fails. A whole number of 1 or more:
         // anything else is refused, so the limit can't be switched off. 8 MB.
-        // Decoding an answer needs more memory than its bytes, so set less for a
-        // server you do not control. The README has measured numbers.
+        // Decoding an answer needs more memory than its bytes, and each page of a
+        // tool list counts by itself. The README has measured numbers.
         'max_response_bytes' => 8_388_608,
 
         // Wrap results in a delimiter that tells the model the text came from

@@ -143,10 +143,16 @@ does not publish is reported rather than quietly dropped: returning fewer rows
 than were asked for is how somebody pins three of four tools and believes they
 pinned four.
 
-Descriptions are stripped of control characters on the way to your terminal.
-They are written by the party you are inspecting, and a terminal renders ANSI
-escapes — the output of a command whose whole job is *look at this before you
-trust it* must not be paintable by whoever is being looked at.
+Names and descriptions are written by the party you are inspecting, and a terminal
+renders ANSI escapes — the output of a command whose whole job is *look at this
+before you trust it* must not be paintable by whoever is being looked at. So console
+tags in them stay text, and hidden characters are written out as escapes such as
+`\u{200B}`. In the table and the warnings, a tool name with a quote, a backslash, a
+hidden character, or a space that is easily missed is shown as a quoted string. In a
+description, control and format characters, tag characters and U+E0100 to U+E01EF
+are written out; U+200D and U+FE00 to U+FE0F, which emoji use, are printed as they
+are, and line breaks are left out. This does not cover every character that can go
+unseen. The table shows the first 60 columns of a description.
 
 The digest covers name, title, description and input schema — everything the
 model will read. It deliberately excludes annotations, which the spec already
@@ -155,10 +161,9 @@ its JSON does not read as a rewritten tool.
 
 A pin applies only to a tool with exactly that name, upper and lower case included.
 A pin whose name matches no trusted tool is not reported, so check the spelling: the
-block `prism-mcp:pins` prints for pasting holds each tool's exact name, while its
-table leaves control and format characters out. With `trustingEveryTool()`, or
-`'tools' => '*'`, a server can offer the same tool under another name, and the pin
-does not cover that one.
+block `prism-mcp:pins` prints for pasting holds each tool's exact name. With
+`trustingEveryTool()`, or `'tools' => '*'`, a server can offer the same tool under
+another name, and the pin does not cover that one.
 
 Trust and pins are checked when `tools()` takes the tool list, not again when a tool
 is called; the gate is asked at each call.
@@ -443,10 +448,11 @@ process of its own:
 | 343 ordinary tools | 523,296 bytes | 10 MB | 23 MB |
 | Many tiny arrays (581 bytes gzipped) | 524,154 bytes | 65 MB | 78 MB |
 
-So a process with 128 MB can end on an answer that is inside the 8 MB. For a server
-you do not control, set `max_response_bytes` as low as its answers allow: the last two
-rows fit under a limit of 524,288. Or give the worker more memory, or run it where one
-ended process does no harm.
+So a process with 128 MB can end on an answer that is inside the 8 MB. A lower
+`max_response_bytes` makes each answer smaller, but it does not bound a whole tool
+list: a list can come in up to 100 pages, each page may be as large as the limit, and
+the memory of the pages adds up. If you do not control a server, run its calls where
+one ended process does no harm.
 
 **Cache entries are keyed on credentials, not just the URL.** A server may
 legitimately return a different tool list per caller and only some of them label
