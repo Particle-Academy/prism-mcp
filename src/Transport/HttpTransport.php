@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Prism\Mcp\Contracts\Transport;
 use Prism\Mcp\Exceptions\InvalidRequestHeader;
 use Prism\Mcp\Exceptions\ProtocolFailure;
+use Prism\Mcp\Exceptions\RedirectOptionRefused;
 use Prism\Mcp\Exceptions\ServerTimedOut;
 use Prism\Mcp\Exceptions\TransportFailure;
 use Prism\Mcp\Support\BoundedSink;
@@ -119,9 +120,9 @@ class HttpTransport implements Transport
             throw $this->looksLikeTimeout($e)
                 ? ServerTimedOut::after($this->serverLabel, $this->timeoutSeconds)
                 : TransportFailure::unreachable($this->serverLabel, '');
-        } catch (InvalidRequestHeader|StrayRequestException $e) {
-            // The first is ours, raised before the HTTP client was called. The
-            // second is Laravel telling a test about a request it did not fake.
+        } catch (InvalidRequestHeader|RedirectOptionRefused|StrayRequestException $e) {
+            // The first two are ours, raised before the HTTP client was called. The
+            // last is Laravel telling a test about a request it did not fake.
             throw $e;
         } catch (TransportFailure) {
             // From the redirect check, which runs inside the HTTP client: the
@@ -190,13 +191,27 @@ class HttpTransport implements Transport
             // and an application's second attempt included.
             ->withMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, [...$options, 'sink' => $sink->open()]));
 
-        // An application that turned redirects off everywhere keeps them off
-        // here, and one that allows fewer hops keeps its lower limit.
+        // An application that turned redirects off in the options of Laravel's
+        // HTTP client keeps them off here, and one that allows fewer hops keeps
+        // its lower limit. The defaults of a client of its own are not read.
         // Otherwise redirects are followed only while the scheme, host and
         // port stay the same; see SameOriginRedirects for why the client's own
         // handling is not used. No setting is absent: the HTTP client's default
         // follows redirects.
         $options = $request->getOptions();
+
+        // Refused rather than changed: the options are the application's. The
+        // version is read by name because this package does not require Guzzle
+        // directly.
+        $refused = SameOriginRedirects::followedByHandler(
+            $options + $this->clientDefaults($request),
+            constant('GuzzleHttp\\ClientInterface::MAJOR_VERSION'),
+        );
+
+        if ($refused !== null) {
+            throw RedirectOptionRefused::named($this->serverLabel, $refused);
+        }
+
         $setting = array_key_exists('allow_redirects', $options) ? $options['allow_redirects'] : true;
         $hops = SameOriginRedirects::hopLimit($setting);
 
@@ -217,6 +232,24 @@ class HttpTransport implements Transport
                 'Accept' => 'application/json, text/event-stream',
                 ...$this->sendableHeaders(),
             ]);
+    }
+
+    /**
+     * The defaults of the client this request goes through, which count where
+     * the request has no option of that name. Empty for a client that does not
+     * show them.
+     *
+     * @return array<array-key, mixed>
+     */
+    protected function clientDefaults(PendingRequest $request): array
+    {
+        try {
+            $defaults = $request->buildClient()->getConfig();
+        } catch (Throwable) {
+            $defaults = null;
+        }
+
+        return is_array($defaults) ? $defaults : [];
     }
 
     /**

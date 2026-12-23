@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Prism\Mcp\Support;
 
 /**
- * Make a server-supplied string safe to put in a log line or an error message.
+ * Keep a server-supplied string on one line of a log or an error message.
  *
  * A tool name arrives from a party we do not control, and it lands in three
  * places that all assume one value is one line: a `Log::warning`, an exception
@@ -14,15 +14,16 @@ namespace Prism\Mcp\Support;
  * audit trail stops being one.
  *
  * Not sanitisation of content — the description still reaches the model
- * verbatim, because that is the point of the framing layer. This is only about
- * the strings this package itself formats INTO its own diagnostics.
+ * verbatim and outside any frame, which is why a tool is trusted by name and
+ * can be pinned. This is only about the strings this package itself formats
+ * INTO its own diagnostics.
  */
 final class Legible
 {
     private const MAX = 120;
 
     /**
-     * Collapse control characters, and bound the length.
+     * Collapse ASCII control characters, and bound the length.
      */
     public static function name(string $value): string
     {

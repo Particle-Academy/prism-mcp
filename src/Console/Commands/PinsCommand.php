@@ -150,8 +150,9 @@ class PinsCommand extends Command
 
     /**
      * A name as a PHP string literal: exactly that name, and nothing but a
-     * string. Characters that do not show are written as escapes rather than
-     * dropped, since a pin for a shortened name belongs to no tool.
+     * string. Control, format, private-use and unassigned characters and the
+     * two line separators are written as escapes rather than dropped, since a
+     * pin for a shortened name belongs to no tool.
      */
     protected function literal(string $value): string
     {

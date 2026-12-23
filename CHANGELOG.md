@@ -17,7 +17,8 @@
   names the tool, and returns none of the tools. The digest of the empty text is
   refused as a pin. All other digests are unchanged.
 - `prism-mcp:pins` prints each tool name as a PHP string that holds exactly that
-  name. Characters that do not show are written as escapes.
+  name. Control, format, private-use and unassigned characters, U+2028 and U+2029
+  are written as escapes.
 - The 8 MB response limit is counted while the response is read, after
   decompression, and the transfer ends there. The limit covers one call as a whole:
   the bodies of redirects, and of every attempt when your own HTTP middleware sends
@@ -38,6 +39,15 @@
   configured headers such as `X-Api-Key`. This includes a redirect from http to
   https on the same host: enter the https address. Redirects your own HTTP handler
   or middleware follows by itself are not checked.
+- **With Guzzle 7, an HTTP client set to follow redirects by itself is refused.**
+  When `CURLOPT_FOLLOWLOCATION` in the `curl` option, or `follow_location` under
+  `http` in the `stream_context` option, is on, in `Http::globalOptions()` or in the
+  defaults of a client of your own, every call raises `RedirectOptionRefused` (code
+  `redirect_option_refused`, extends `TransportFailure`) before anything is sent.
+  Before, such a redirect was followed to any address, with the headers you
+  configured. Use `allow_redirects` instead, or set the option only on the requests
+  that need it. An option that a middleware sets, or that a client does not show,
+  can't be checked.
 - **Every configured header is part of the cache key for a tool list.** Before, a
   header such as `X-Tenant-Secret` was not, and values outside UTF-8 counted as
   equal, so a connection could be given the tool list of one with other
@@ -93,7 +103,8 @@
 - The client now reports version 0.3.1 to servers; 0.1.0 to 0.3.0 all reported
   0.1.0. A published config file keeps its own value.
 - The error for a server that speaks another protocol revision shows only values in
-  the form of a revision. The server's full list is on the exception.
+  the form of a revision. The server's full list is on the exception, as the server
+  sent it.
 - Error text a server returns from a tool call, as an error result or as a
   JSON-RPC error message, is framed with at most 2048 UTF-8 bytes of it, cut on
   a whole character and followed by `[truncated]` when longer. The bytes are
@@ -109,11 +120,14 @@
   `name` option when that is a non-empty string, and otherwise with the URL's
   host alone, or `mcp` when there is no host. The label never carries the
   URL's user, password, query or fragment.
-- The application's `allow_redirects` setting is read the way the HTTP client
-  reads it and never widened: any value that is not `true` or an array, an
-  empty array, and a `max` that is not a positive whole number all mean no
-  redirect is followed. A `max` below five is kept, and an application
-  `on_redirect` hook still runs for hops that stay on the configured origin.
+- An `allow_redirects` in `Http::globalOptions()` is kept and never widened. A value
+  that is neither `true` nor an array, an empty array, and a `max` that is not a
+  whole number of 1 or more, written as an integer or as digits, all mean no
+  redirect is followed. Before, the HTTP client raised its own exception for some of
+  these. With Guzzle 7 it followed redirects when `max` was a fraction such as 2.5,
+  and without a limit when it was `true` or a text such as `'abc'`. A `max` below
+  five is kept, and an `on_redirect` hook that can be called still runs for hops that
+  stay on the configured origin. The default of a client of your own is not read.
 
 Documentation:
 

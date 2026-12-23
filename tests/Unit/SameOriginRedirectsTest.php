@@ -33,7 +33,7 @@ it('treats the other scheme default port as a different origin', function (strin
  * prism-browser: the same rows, the same answers. Null is off; an integer is
  * the most hops to follow, never above five.
  */
-it('reads an allow_redirects setting the way the HTTP client does, and never above five hops', function (mixed $setting, ?int $expected): void {
+it('reads an allow_redirects setting by one rule, and never above five hops', function (mixed $setting, ?int $expected): void {
     expect(SameOriginRedirects::hopLimit($setting))->toBe($expected);
 })->with([
     'true' => [true, 5],
@@ -66,3 +66,38 @@ it('reads an allow_redirects setting the way the HTTP client does, and never abo
     'string max with a trailing newline' => [['max' => "3\n"], null],
     'string max past the integer range' => [['max' => '99999999999999999999'], 5],
 ]);
+
+/*
+ * The options that have curl or PHP's stream wrapper follow redirects by
+ * itself: named when they are on, whatever stands next to them. Never with
+ * Guzzle 8, which refuses them.
+ */
+it('names the option that has the handler follow redirects by itself', function (array $options, ?string $expected): void {
+    expect(SameOriginRedirects::followedByHandler($options, 7))->toBe($expected)
+        ->and(SameOriginRedirects::followedByHandler($options, 8))->toBeNull();
+})->with([
+    'none' => [[], null],
+    'curl, true' => [['curl' => [52 => true]], 'CURLOPT_FOLLOWLOCATION'],
+    'curl, one' => [['curl' => [10004 => '', 52 => 1]], 'CURLOPT_FOLLOWLOCATION'],
+    'curl, another mode' => [['curl' => [52 => 2]], 'CURLOPT_FOLLOWLOCATION'],
+    'curl, text one' => [['curl' => [52 => '1']], 'CURLOPT_FOLLOWLOCATION'],
+    'curl, false' => [['curl' => [52 => false]], null],
+    'curl, zero' => [['curl' => [52 => 0]], null],
+    'curl, null' => [['curl' => [52 => null]], null],
+    'curl, text zero' => [['curl' => [52 => '0']], null],
+    'curl, other options' => [['curl' => [10004 => 'proxy', 53 => true]], null],
+    'curl, not an array' => [['curl' => true], null],
+    'stream, one' => [['stream_context' => ['http' => ['follow_location' => 1]]], 'stream_context.http.follow_location'],
+    'stream, true' => [['stream_context' => ['http' => ['follow_location' => true]]], 'stream_context.http.follow_location'],
+    'stream, zero' => [['stream_context' => ['http' => ['follow_location' => 0]]], null],
+    'stream, false' => [['stream_context' => ['http' => ['follow_location' => false]]], null],
+    'stream, other options' => [['stream_context' => ['http' => ['max_redirects' => 5], 'ssl' => ['follow_location' => 1]]], null],
+    'stream, not an array' => [['stream_context' => ['http' => true]], null],
+    'stream after curl off' => [['curl' => [52 => 0], 'stream_context' => ['http' => ['follow_location' => 1]]], 'stream_context.http.follow_location'],
+]);
+
+if (defined('CURLOPT_FOLLOWLOCATION')) {
+    it('writes the number of the curl option as PHP does', function (): void {
+        expect(SameOriginRedirects::followedByHandler(['curl' => [CURLOPT_FOLLOWLOCATION => true]], 7))->toBe('CURLOPT_FOLLOWLOCATION');
+    });
+}

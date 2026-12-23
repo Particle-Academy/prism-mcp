@@ -33,7 +33,7 @@ use RuntimeException;
  *      saying otherwise would be dishonest: a determined injection can still
  *      work. What it buys is that the model has the information needed to
  *      distrust it, which it otherwise does not.
- *   3. A consumer filter, run last, so an application with real knowledge of
+ *   3. A consumer filter, run before the framing, so an application with real knowledge of
  *      what a given server should return can enforce it.
  *
  * What deliberately does NOT happen: pattern-matching for injection strings.
@@ -177,7 +177,7 @@ class ResultGuard
 
     /**
      * The server's text for the frame body: well-formed, unable to open or
-     * close a frame, and with no invisible controls left raw.
+     * close a frame, and with the characters of rule 2 written as numbers.
      *
      *   1. & < > become &amp; &lt; &gt;, so no line can open or close a frame.
      *   2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,

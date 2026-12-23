@@ -226,6 +226,14 @@ set one boolean. (It was one, in the first draft of this package. The review
 found it and the test that proves it is fixed is
 `it('does not let an error result bypass the guard')`.)
 
+**What is not in the frame.** The frame covers what a tool call returns. A tool's
+name, description and input schema reach the model outside it, as the server wrote
+them; trust and pins are the protection there. Your application gets the server's
+own text, neither framed nor escaped, from `rpcMessage` on `ProtocolFailure`,
+`offeredVersions()` on `UnsupportedProtocolVersion`, `definition()` on a tool, and
+everything read through `client()`, `excluded()` included. Frame it yourself before
+you give it to a model.
+
 #### 3b. A tool that is dropped is dropped visibly
 
 A tool whose `x-mcp-header` annotations break the spec's rules is **excluded**
@@ -369,7 +377,7 @@ $tools = PrismMcp::client('https://mcp.example.com/mcp')
 | `->usingGate($gate)` | Decide who may run a trusted tool |
 | `->filteringResults($closure)` | Transform results before framing |
 | `->withMaxResultBytes($bytes)` | Change the refusal threshold |
-| `->withoutProvenanceFraming()` | Stop framing results (not recommended) |
+| `->withoutProvenanceFraming()` | Stop framing and escaping results (not recommended) |
 | `->withoutCache()` / `->cachingFor($seconds)` | Control tool-list caching |
 | `->client()` | The raw protocol client, unguarded |
 
@@ -443,12 +451,21 @@ refused. This includes a redirect from http to https on the same host: enter the
 https address. Redirects your own HTTP handler or middleware follows by itself are
 not checked.
 
-The application's `allow_redirects` setting is read the way the HTTP client reads it
-and never widened: `false`, any other value that is not `true` or an array, an
-empty array, and a `max` that is not a positive whole number (including
-Laravel's `maxRedirects(0)`) all mean no redirect is followed; a smaller `max`
-is kept; an application `on_redirect` hook still runs, for hops that stayed on
-the origin.
+An `allow_redirects` in `Http::globalOptions()` is never widened. No redirect is
+followed when it is `false`, any other value that is not `true` or an array, an
+empty array, or an array whose `max` is not a whole number of 1 or more, written as
+an integer or as digits. A smaller `max` is kept. An `on_redirect` hook that can be
+called still runs, for hops that stayed on the origin. If your HTTP client factory
+gives requests a client of your own, set `allow_redirects` in `Http::globalOptions()`
+too: that client's default for it is not read.
+
+With Guzzle 7, two options have curl or PHP's stream wrapper follow redirects by
+itself: `CURLOPT_FOLLOWLOCATION` in `curl`, and `follow_location` under `http` in
+`stream_context`. When one of them is on, in `Http::globalOptions()` or in the
+defaults of a client of your own, every call raises `RedirectOptionRefused` before
+anything is sent. Use `allow_redirects` instead, or set the option only on the
+requests that need it. An option that a middleware sets, or that a client does not
+show, can't be checked.
 
 ---
 
@@ -503,6 +520,7 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 | `protocol_failure` | Malformed JSON-RPC, a JSON-RPC error, or a trusted tool whose definition cannot be encoded |
 | `transport_failure` | Unreachable, a non-2xx status, a redirect that was not followed, a response over the size limit, or anything else thrown while sending |
 | `invalid_request_header` | A configured header value holds a character that cannot be sent; no request was made |
+| `redirect_option_refused` | With Guzzle 7, the HTTP client is set to follow redirects by itself; no request was made |
 | `server_timed_out` | The bound was hit |
 
 ---
