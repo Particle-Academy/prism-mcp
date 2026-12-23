@@ -42,7 +42,7 @@ final class RedirectLoopback
         $config = $dir.DIRECTORY_SEPARATOR.'rules.json';
         $errors = $dir.DIRECTORY_SEPARATOR.'err.txt';
         touch($log);
-        file_put_contents($config, (string) json_encode(['body' => $nonce]));
+        file_put_contents($config, json_encode(['body' => $nonce], JSON_THROW_ON_ERROR));
 
         $env = getenv();
         $env['REDIRECT_LOOPBACK_LOG'] = $log;
@@ -115,31 +115,70 @@ final class RedirectLoopback
             'redirects' => $redirects,
             'body' => $body,
             'contentType' => $contentType,
-        ], JSON_UNESCAPED_SLASHES));
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
     /** Answer every request with this many megabytes of spaces, sent in pieces. */
     public function answerRepeated(int $megabytes, bool $gzip): void
     {
-        file_put_contents($this->config, json_encode(['megabytes' => $megabytes, 'gzip' => $gzip]));
+        file_put_contents($this->config, json_encode(['megabytes' => $megabytes, 'gzip' => $gzip], JSON_THROW_ON_ERROR));
     }
 
     /**
-     * Every request this server has received, in order.
+     * Every request this server has received, in order, each value with the bytes it arrived with.
      *
      * @return list<array{method: string, uri: string, headers: array<string, string>, body: string}>
      */
     public function requests(): array
     {
-        $lines = array_filter(explode("\n", (string) file_get_contents($this->log)));
+        if (is_file($this->log.'.failed')) {
+            throw new RuntimeException('The server received a request it could not record: '.file_get_contents($this->log.'.failed'));
+        }
 
-        return array_values(array_map(fn (string $line): array => json_decode($line, true), $lines));
+        $log = file_get_contents($this->log);
+        if ($log === false) {
+            throw new RuntimeException("Cannot read {$this->log}");
+        }
+
+        return $log === '' ? [] : array_map(self::recorded(...), explode("\n", substr($log, 0, -1)));
     }
 
-    /** Everything this server received, as one string, to search for a value. */
+    /**
+     * One line of the log. The router wrote one character per byte.
+     *
+     * @return array{method: string, uri: string, headers: array<string, string>, body: string}
+     */
+    private static function recorded(string $line): array
+    {
+        $bytes = static fn (string $text): string => mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
+        $request = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+
+        $headers = [];
+        foreach ($request['headers'] as $name => $value) {
+            $headers[$bytes((string) $name)] = $bytes($value);
+        }
+
+        return [
+            'method' => $bytes($request['method']),
+            'uri' => $bytes($request['uri']),
+            'headers' => $headers,
+            'body' => $bytes($request['body']),
+        ];
+    }
+
+    /** Everything this server received, as one string of the bytes that arrived, to search for a value. Empty when nothing did. */
     public function received(): string
     {
-        return (string) file_get_contents($this->log);
+        $received = '';
+        foreach ($this->requests() as $request) {
+            $received .= "{$request['method']} {$request['uri']}\n";
+            foreach ($request['headers'] as $name => $value) {
+                $received .= "{$name}: {$value}\n";
+            }
+            $received .= "\n{$request['body']}\n";
+        }
+
+        return $received;
     }
 
     /** @param  bool  $keep  Leaves the request log and what the server printed, and says where. */
