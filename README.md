@@ -153,11 +153,21 @@ model will read. It deliberately excludes annotations, which the spec already
 tells clients to distrust, and it sorts keys recursively so a server reordering
 its JSON does not read as a rewritten tool.
 
-A pin that is present but cannot work is refused before any request: one that is
-null or empty, as an unset environment value leaves it, or the digest of the
-empty text, which earlier releases printed for a definition they could not
-encode. A definition that cannot be encoded has no digest, so a trusted tool with
-one is refused, pinned or not: `tools()` raises `ProtocolFailure`. The `gate` key follows the same rule: anything but a name or
+A pin applies only to a tool with exactly that name, upper and lower case included.
+A pin whose name matches no trusted tool is not reported, so check the spelling: the
+block `prism-mcp:pins` prints for pasting holds each tool's exact name, while its
+table leaves control and format characters out. With `trustingEveryTool()`, or
+`'tools' => '*'`, a server can offer the same tool under another name, and the pin
+does not cover that one.
+
+Trust and pins are checked when `tools()` takes the tool list, not again when a tool
+is called; the gate is asked at each call.
+
+A pin is refused before any request when it is null, empty or not text, as an unset
+environment value leaves it, or the digest of the empty text, which earlier releases
+printed for a definition they could not encode. Spaces, tabs and line breaks alone
+count as empty. A definition that cannot be encoded has no digest, so a trusted tool
+with one is refused, pinned or not: `tools()` raises `ProtocolFailure`. The `gate` key follows the same rule: anything but a name or
 null is refused.
 
 This is the one defence against a rug pull that actually holds, because it does
@@ -198,7 +208,9 @@ itself chose to call.
   complete one. This is the piece that carries the most weight, and it is a
   stability and cost property before it is a security one — an unbounded result
   evicts your system prompt and lets a remote party choose how many tokens you
-  pay for.
+  pay for. The limit counts the text before it is escaped, so the model can read
+  more than the limit: 262,144 times `&` arrives as 1,311,189 bytes with its frame,
+  when the server and the tool name have one letter each.
 - **Framed.** Results are wrapped in a delimiter naming the source server, with a
   **per-call random nonce** so a server that learns the delimiter cannot close it
   early and have the rest of its output read as trusted text again. The server's
@@ -209,16 +221,21 @@ itself chose to call.
   multi-line. Text that is not well-formed UTF-8 becomes U+FFFD first, one per
   maximal subpart.
 - **Filterable.** `->filteringResults(fn ($text, $server, $tool) => …)` runs
-  before framing, for applications that know what a given server should return.
+  before framing, for applications that know what a given server should return. It
+  gets the whole text, of an error too: error text is cut after the filter, and
+  `max_response_bytes` bounds how long it is before.
 
 The **error** path is framed and filtered the same way, and bounded
-differently: error text, from an error result or a JSON-RPC error message, is
-framed with at most 2048 UTF-8 bytes of it, cut on a whole character and
-followed by `[truncated]`, so an error result over `max_result_bytes` still
+differently: error text, from an error result or a JSON-RPC error message, reaches
+the model with at most 2048 UTF-8 bytes of what the filter returned, cut on a whole
+character and followed by `[truncated]`, also without framing, so an error result over
+`max_result_bytes` still
 reaches the model as a bounded, framed report. Outside the frame the model reads
 fixed text and numbers only; server, tool and gate names are on the exception
 (`serverName()`, `toolName()`, and `gateName()` on `ToolDenied`) for your own
-logs. Prism turns a thrown tool
+logs. That holds for the exceptions this package raises. What your own gate, filter or
+`Transport` class throws is passed on unchanged, and by default Prism gives its message
+to the model: do not put a server's words in it. Prism turns a thrown tool
 exception into a `ToolError` the model reads, so `isError: true` is the identical
 channel from an attacker's point of view — an unguarded error path would be a
 hole straight through the framing and the cap, openable by any server willing to
@@ -369,20 +386,22 @@ $tools = PrismMcp::client('https://mcp.example.com/mcp')
 
 | Method | Does |
 |---|---|
-| `->trusting([...])` | Allowlist the named tools |
-| `->trustingEveryTool()` | Accept whatever the server publishes |
+| `->trusting([...])` | Allowlist the named tools. Pins already set stay |
+| `->trustingEveryTool()` | Accept whatever the server publishes. Pins already set stay |
 | `->pinning([$tool => $digest])` | Refuse a tool whose definition changed |
 | `->withTimeout($seconds)` | Bound every call to this server |
 | `->withToken($token)` / `->withHeaders([...])` | Authenticate |
 | `->usingGate($gate)` | Decide who may run a trusted tool |
 | `->filteringResults($closure)` | Transform results before framing |
 | `->withMaxResultBytes($bytes)` | Change the refusal threshold |
+| `->withMaxResponseBytes($bytes)` | Change how much a server may send in one call (8 MB) |
 | `->withoutProvenanceFraming()` | Stop framing and escaping results (not recommended) |
 | `->withoutCache()` / `->cachingFor($seconds)` | Control tool-list caching |
 | `->client()` | The raw protocol client, unguarded |
 
-Every method returns the builder and refuses nothing on the way in. Header values
-are checked on every request, the rest at `tools()`. That is Prism's
+Every method returns the builder. `withMaxResponseBytes()` refuses anything but a
+whole number of 1 or more at once. Header values are checked on every request, the
+rest at `tools()`. That is Prism's
 [pending-request pattern](https://github.com/Particle-Academy/prism-parity/blob/main/docs/patterns/02-pending-request.md),
 applied here.
 
@@ -406,11 +425,28 @@ never call a tool at all.
 failing is `ServerTimedOut` — distinct from `TransportFailure`, because one is
 retryable and the other usually is not.
 
-**A large server cannot exhaust a worker.** A timeout bounds how *long* a server
-may take; a separate 8 MB transport bound covers how *much* it may send, because
-the body is decoded into memory before any tool-level size check can look at it.
-It is counted while the response is read, after decompression, and the transfer
-ends there.
+**A server can send at most 8 MB in one call.** A timeout bounds how *long* a server
+may take; this limit bounds how *much* it may send. It is counted while the response
+is read, after decompression, and the transfer ends there. Set it with
+`max_response_bytes`, in the defaults or on a server, or with
+`->withMaxResponseBytes()`. Without the key it is 8 MB. A value that is not a whole
+number of 1 or more is refused: the limit can be changed, not switched off.
+
+**The limit does not bound the memory.** Decoding an answer needs more memory than its
+bytes, and how much more depends on what is in it. Measured with PHP 8.4, each in a
+process of its own:
+
+| Tool list | Sent | The call took | Whole process |
+|---|---|---|---|
+| 3,000 ordinary tools | 4,607,849 bytes | 44 MB | 62 MB |
+| Many tiny arrays (1,042 bytes gzipped) | 999,866 bytes | 119 MB | 131 MB |
+| 343 ordinary tools | 523,296 bytes | 10 MB | 23 MB |
+| Many tiny arrays (581 bytes gzipped) | 524,154 bytes | 65 MB | 78 MB |
+
+So a process with 128 MB can end on an answer that is inside the 8 MB. For a server
+you do not control, set `max_response_bytes` as low as its answers allow: the last two
+rows fit under a limit of 524,288. Or give the worker more memory, or run it where one
+ended process does no harm.
 
 **Cache entries are keyed on credentials, not just the URL.** A server may
 legitimately return a different tool list per caller and only some of them label
@@ -451,13 +487,15 @@ refused. This includes a redirect from http to https on the same host: enter the
 https address. Redirects your own HTTP handler or middleware follows by itself are
 not checked.
 
-An `allow_redirects` in `Http::globalOptions()` is never widened. No redirect is
-followed when it is `false`, any other value that is not `true` or an array, an
+An `allow_redirects` in `Http::globalOptions()` is kept, or else the one of a client of
+your own that your HTTP client factory gives requests. It can only allow less. No
+redirect is followed when it is `false`, any other value that is not `true` or an array, an
 empty array, or an array whose `max` is not a whole number of 1 or more, written as
 an integer or as digits. A smaller `max` is kept. An `on_redirect` hook that can be
-called still runs, for hops that stayed on the origin. If your HTTP client factory
-gives requests a client of your own, set `allow_redirects` in `Http::globalOptions()`
-too: that client's default for it is not read.
+called still runs, for hops that stayed on the origin. If the `getConfig()` of your client
+does not return its redirect setting, such as one that wraps another, set
+`allow_redirects` in `Http::globalOptions()` instead. Otherwise up to five redirects on
+the configured origin are followed, also when that client turned them off.
 
 With Guzzle 7, two options have curl or PHP's stream wrapper follow redirects by
 itself: `CURLOPT_FOLLOWLOCATION` in `curl`, and `follow_location` under `http` in
@@ -502,13 +540,14 @@ same contract and nothing here changes.
 
 ## Errors
 
-Every failure carries a **stable code**. The sentence is for a human and is
-explicitly outside the contract — branch on `code()`, never on `getMessage()`.
+Every `McpException` carries a **stable code**. The result guard raises a plain
+`RuntimeException`, without one, when PHP cannot escape a text. The sentence is for a human
+and is explicitly outside the contract — branch on `code()`, never on `getMessage()`.
 See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/docs/decisions/0004-error-codes.md).
 
 | Code | Raised when |
 |---|---|
-| `server_not_configured` | No such server, it has no URL, a pin or gate cannot work, or two tools would share one name |
+| `server_not_configured` | No such server, it has no URL, a pin, gate or response limit is refused as unusable, or two tools would share one name |
 | `server_not_trusted` | No trust declaration, or an empty allowlist |
 | `tool_definition_changed` | A pinned definition no longer matches |
 | `tool_denied` | The gate refused this call |

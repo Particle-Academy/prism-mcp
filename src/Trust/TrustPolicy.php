@@ -75,8 +75,8 @@ class TrustPolicy
     public static function fromConfig(array $config): self
     {
         $tools = $config['tools'] ?? null;
-        // Kept as given: a pin that cannot work is refused by
-        // assertPinsUsable(), not dropped here.
+        // Kept as given: a pin that is null, empty or not text is refused
+        // by assertPinsUsable(), not dropped here.
         $pins = $config['pins'] ?? [];
         // Something other than a list of pins is one unusable pin for every tool.
         $pins = is_array($pins) ? $pins : ['*' => null];
@@ -110,6 +110,15 @@ class TrustPolicy
     {
         // Not a spread, which would renumber a tool name made of digits.
         return new self($this->allowedTools, $this->everyTool, array_replace($this->pins, $pins));
+    }
+
+    /**
+     * The same declaration with the pins of an earlier one. Saying anew which
+     * tools are trusted does not say that a definition may change.
+     */
+    public function keepingPinsOf(self $earlier): self
+    {
+        return new self($this->allowedTools, $this->everyTool, array_replace($earlier->pins, $this->pins));
     }
 
     /**

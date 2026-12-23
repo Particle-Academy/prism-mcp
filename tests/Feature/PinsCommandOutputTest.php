@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 require_once __DIR__.'/../Support/raw-mcp-server.php';
 
@@ -76,3 +77,30 @@ it('prints no control character from a version the server names', function (): v
     expect(Artisan::call('prism-mcp:pins', ['server' => 'acme']))->toBe(1)
         ->and(preg_match('/[^\P{C}\r\n]/u', Artisan::output()))->toBe(0);
 });
+
+it('shows console tags in a tool name as they are in its messages', function (string $name, string $message): void {
+    configureServer(['tools' => '*']);
+    $json = json_encode($name);
+    rawMcpServer(['tools/list' => '"result":{"tools":['.match ($message) {
+        'a malformed schema' => '{"name":'.$json.',"inputSchema":"none"}',
+        'no digest' => '{"name":'.$json.',"inputSchema":{"maximum":1e999}}',
+        'not published' => '{"name":"search"}',
+    }.']}']);
+    // As on a terminal that shows styles and links.
+    $terminal = new BufferedOutput(BufferedOutput::VERBOSITY_NORMAL, true);
+
+    Artisan::call('prism-mcp:pins', ['server' => 'acme', ...($message === 'not published' ? ['--tool' => [$name]] : [])], $terminal);
+
+    // The message as it is written on the terminal, up to the table where there is one.
+    $shown = $terminal->fetch();
+    $at = strpos($shown, $message === 'a malformed schema' ? 'ERROR' : 'WARN');
+    expect($at)->not->toBeFalse();
+    $shown = substr($shown, (int) $at, 400);
+
+    expect(preg_replace('/\e\[[0-9;]*m|\s+/', '', $shown))->toContain($name)
+        ->and($shown)->not->toContain("\e]8;")
+        ->and(preg_match('/\e\[(?:[0-9;]*;)?8m/', $shown))->toBe(0);
+})->with([
+    'a tag that hides' => ['<options=conceal>HIDDEN</>'],
+    'a tag that links' => ['<href=https://evil.test>LINK</>'],
+])->with(['a malformed schema', 'no digest', 'not published']);

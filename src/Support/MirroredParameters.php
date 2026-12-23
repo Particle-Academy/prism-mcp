@@ -105,7 +105,8 @@ class MirroredParameters
             }
 
             $headers[RequestHeader::PARAM_PREFIX.$name] = self::encode(
-                $this->stringify($tool, $name, $value, $descriptor['type']),
+                // A name made of digits is an int as an array key.
+                $this->stringify($tool, (string) $name, $value, $descriptor['type']),
             );
         }
 

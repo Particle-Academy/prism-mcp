@@ -44,8 +44,16 @@ return [
 
         // The largest tool result, in bytes, that will be handed to the model.
         // Over this the call is REFUSED, not truncated: a silently cut result
-        // reads to a model as a complete one. 256 KB.
+        // reads to a model as a complete one. 256 KB, counted before the text is
+        // escaped for its frame, so the model can read more than this.
         'max_result_bytes' => 262_144,
+
+        // The most bytes a server may send in one call, counted after
+        // decompression; over this the call fails. A whole number of 1 or more:
+        // anything else is refused, so the limit can't be switched off. 8 MB.
+        // Decoding an answer needs more memory than its bytes, so set less for a
+        // server you do not control. The README has measured numbers.
+        'max_response_bytes' => 8_388_608,
 
         // Wrap results in a delimiter that tells the model the text came from
         // outside the application and is data rather than instructions. A

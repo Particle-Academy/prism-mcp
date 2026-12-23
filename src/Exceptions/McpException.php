@@ -7,7 +7,7 @@ namespace Prism\Mcp\Exceptions;
 use RuntimeException;
 
 /**
- * Every failure this package raises carries a stable, machine-readable code.
+ * Every exception of this class carries a stable, machine-readable code.
  *
  * The sentence is for a human and is explicitly OUTSIDE the contract: reword it
  * freely, but never change the code without meaning to. Branch on `code()`,
@@ -28,7 +28,7 @@ abstract class McpException extends RuntimeException
     /**
      * The configured server this failure concerns, for the application's own
      * logs. Not in the message: a failure on the call path becomes a tool error
-     * the model reads, so the message carries fixed text, the code and numbers.
+     * the model reads, so the message carries fixed text and numbers.
      */
     public function serverName(): ?string
     {

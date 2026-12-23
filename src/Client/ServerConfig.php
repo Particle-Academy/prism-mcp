@@ -19,6 +19,9 @@ use Stringable;
  */
 class ServerConfig
 {
+    /** 8 MB. */
+    protected const MAX_RESPONSE_BYTES = 8_388_608;
+
     /**
      * @param  array<string, string>  $headers
      */
@@ -32,6 +35,7 @@ class ServerConfig
         public readonly int $maxResultBytes,
         public readonly ?string $gate,
         public readonly bool $frameResults,
+        public readonly int $maxResponseBytes = self::MAX_RESPONSE_BYTES,
     ) {}
 
     /**
@@ -79,7 +83,26 @@ class ServerConfig
                 : 262_144,
             gate: $gate,
             frameResults: (bool) ($config['frame_results'] ?? true),
+            // A key that is there and null is refused; one that is not there is the default.
+            maxResponseBytes: array_key_exists('max_response_bytes', $config)
+                ? self::usableResponseLimit($name, $config['max_response_bytes'])
+                : self::MAX_RESPONSE_BYTES,
         );
+    }
+
+    /**
+     * A value that is not a whole number of 1 or more is refused rather than
+     * replaced by the default: the limit can be changed, not switched off.
+     *
+     * @throws ServerNotConfigured
+     */
+    public static function usableResponseLimit(string $server, mixed $bytes): int
+    {
+        if (! is_int($bytes) || $bytes < 1) {
+            throw ServerNotConfigured::unusableResponseLimit($server);
+        }
+
+        return $bytes;
     }
 
     /**
@@ -99,6 +122,7 @@ class ServerConfig
             maxResultBytes: $overrides['maxResultBytes'] ?? $this->maxResultBytes,
             gate: array_key_exists('gate', $overrides) ? $overrides['gate'] : $this->gate,
             frameResults: $overrides['frameResults'] ?? $this->frameResults,
+            maxResponseBytes: $overrides['maxResponseBytes'] ?? $this->maxResponseBytes,
         );
     }
 

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Prism\Mcp\Transport;
 
 use Closure;
+use GuzzleHttp\ClientInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\StrayRequestException;
-use Illuminate\Support\Str;
 use Prism\Mcp\Contracts\Transport;
 use Prism\Mcp\Exceptions\InvalidRequestHeader;
 use Prism\Mcp\Exceptions\ProtocolFailure;
@@ -45,8 +45,8 @@ class HttpTransport implements Transport
      * MUCH it can send, and the whole body is decoded into memory — so a server
      * answering with a gigabyte would exhaust the worker before any tool-level
      * size check gets a chance to run. Counted while the body is read, after
-     * decompression; see BoundedSink. 8 MB is far above any legitimate tool list and
-     * far below anything that hurts.
+     * decompression; see BoundedSink. 8 MB is far above any legitimate tool list.
+     * It does not bound the memory: decoding an answer needs more than its bytes.
      */
     protected int $maxResponseBytes = 8_388_608;
 
@@ -191,22 +191,19 @@ class HttpTransport implements Transport
             // and an application's second attempt included.
             ->withMiddleware(static fn (callable $next): Closure => static fn (mixed $request, array $options): mixed => $next($request, [...$options, 'sink' => $sink->open()]));
 
-        // An application that turned redirects off in the options of Laravel's
-        // HTTP client keeps them off here, and one that allows fewer hops keeps
-        // its lower limit. The defaults of a client of its own are not read.
+        // An application that turned redirects off, in the options of Laravel's
+        // HTTP client or in the defaults of a client of its own, keeps them off
+        // here, and one that allows fewer hops keeps its lower limit.
         // Otherwise redirects are followed only while the scheme, host and
         // port stay the same; see SameOriginRedirects for why the client's own
         // handling is not used. No setting is absent: the HTTP client's default
         // follows redirects.
-        $options = $request->getOptions();
+        $given = $request->getOptions();
+        // The request's options over the client's, as the HTTP client merges them.
+        $options = $given + $this->clientDefaults($request);
 
-        // Refused rather than changed: the options are the application's. The
-        // version is read by name because this package does not require Guzzle
-        // directly.
-        $refused = SameOriginRedirects::followedByHandler(
-            $options + $this->clientDefaults($request),
-            constant('GuzzleHttp\\ClientInterface::MAJOR_VERSION'),
-        );
+        // Refused rather than changed: the options are the application's.
+        $refused = SameOriginRedirects::followedByHandler($options, ClientInterface::MAJOR_VERSION);
 
         if ($refused !== null) {
             throw RedirectOptionRefused::named($this->serverLabel, $refused);
@@ -214,6 +211,11 @@ class HttpTransport implements Transport
 
         $setting = array_key_exists('allow_redirects', $options) ? $options['allow_redirects'] : true;
         $hops = SameOriginRedirects::hopLimit($setting);
+
+        if (is_array($setting) && ! array_key_exists('allow_redirects', $given)) {
+            // An option of the request replaces the client's whole setting, so the rest of it is passed on.
+            $request->withOptions(['allow_redirects' => $setting]);
+        }
 
         $request->withOptions($hops === null
             ? ['allow_redirects' => false]
@@ -293,23 +295,29 @@ class HttpTransport implements Transport
      *
      * A streaming response interleaves progress notifications with the result.
      * Taking the FIRST frame would return a notification and call it an answer.
+     *
+     * One line is held at a time: a list of all lines of a body made of line ends
+     * takes many times the memory of the body.
      */
     protected function lastFrameOf(string $body): string
     {
         $found = null;
 
-        foreach (preg_split('/\r\n|\r|\n/', $body) ?: [] as $line) {
-            if (! str_starts_with($line, 'data:')) {
-                continue;
+        $at = strpos($body, 'data:');
+
+        while ($at !== false) {
+            // A line ends at CR, LF or CRLF, whose second half is then an empty line.
+            $end = $at + strcspn($body, "\r\n", $at);
+
+            if ($at === 0 || $body[$at - 1] === "\r" || $body[$at - 1] === "\n") {
+                $data = trim(substr($body, $at + 5, $end - $at - 5));
+
+                if ($data !== '' && str_contains($data, '"jsonrpc"')) {
+                    $found = $data;
+                }
             }
 
-            $data = trim(Str::after($line, 'data:'));
-
-            if ($data === '' || ! str_contains($data, '"jsonrpc"')) {
-                continue;
-            }
-
-            $found = $data;
+            $at = strpos($body, 'data:', $end);
         }
 
         if ($found === null) {

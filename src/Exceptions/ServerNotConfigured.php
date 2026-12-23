@@ -63,6 +63,16 @@ class ServerNotConfigured extends McpException
         )))->concerning($server);
     }
 
+    /** A limit that is present but limits nothing, or not by the number written there. */
+    public static function unusableResponseLimit(string $server): self
+    {
+        return (new self(sprintf(
+            'The response limit of the MCP server [%s] is not usable. Set `max_response_bytes` to a whole number of '
+            .'bytes, 1 or more, or leave the key out for the default of 8 MB.',
+            $server,
+        )))->concerning($server);
+    }
+
     #[\Override]
     public function code(): string
     {

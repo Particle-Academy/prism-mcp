@@ -48,7 +48,7 @@ class PinsCommand extends Command
             $definitions = $mcp->server($server)->client()->definitions();
         } catch (McpException $e) {
             // The message can carry a version or a name the server chose.
-            $this->components->error($this->clean($e->getMessage()));
+            $this->components->error($this->text($e->getMessage()));
 
             return self::FAILURE;
         }
@@ -66,7 +66,7 @@ class PinsCommand extends Command
                 // Named and not found is worth saying. Silently returning fewer
                 // rows than were asked for is how somebody pins three of four
                 // tools and believes they pinned all of them.
-                $this->components->warn("The server [{$server}] does not publish a tool named [{$this->clean($missing)}].");
+                $this->components->warn("The server [{$server}] does not publish a tool named [{$this->text($missing)}].");
             }
         }
 
@@ -94,15 +94,15 @@ class PinsCommand extends Command
         $this->table(
             ['Tool', 'Digest', 'Description'],
             array_map(fn (ToolDefinition $d, ?string $digest): array => [
-                OutputFormatter::escape($this->clean($d->name)),
+                $this->text($d->name),
                 $digest ?? '(none)',
-                OutputFormatter::escape($this->clean(mb_strimwidth($d->description, 0, 60, '…'))),
+                $this->text(mb_strimwidth($d->description, 0, 60, '…')),
             ], $definitions, $digests),
         );
 
         foreach ($definitions as $index => $definition) {
             if ($digests[$index] === null) {
-                $this->components->warn("The tool [{$this->clean($definition->name)}] has no digest: its definition cannot be encoded as JSON. It cannot be pinned and is left out below.");
+                $this->components->warn("The tool [{$this->text($definition->name)}] has no digest: its definition cannot be encoded as JSON. It cannot be pinned and is left out below.");
             }
         }
 
@@ -142,6 +142,12 @@ class PinsCommand extends Command
         return self::SUCCESS;
     }
 
+    /** Text for the console's own output, in which a tag stays text. */
+    protected function text(string $value): string
+    {
+        return OutputFormatter::escape($this->clean($value));
+    }
+
     /** One line without the console's own markup, so a tag in a name stays text. */
     protected function raw(string $line): void
     {
@@ -162,7 +168,7 @@ class PinsCommand extends Command
 
         return '"'.preg_replace_callback(
             '/["\\\\$]|[\p{C}\x{2028}\x{2029}]/u',
-            fn (array $match): string => strlen($match[0]) === 1 && ctype_print($match[0])
+            fn (array $match): string => preg_match('/\A[\x20-\x7E]\z/', $match[0]) === 1
                 ? '\\'.$match[0]
                 : sprintf('\u{%X}', mb_ord($match[0], 'UTF-8')),
             $value,

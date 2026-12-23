@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Log;
 use Prism\Mcp\Contracts\ToolGate;
 use Prism\Mcp\Exceptions\MirroredParameterRefused;
+use Prism\Mcp\Exceptions\ServerNotConfigured;
 use Prism\Mcp\Gates\AllowAll;
 use Prism\Mcp\Tools\RemoteTool;
 use Prism\Mcp\Transport\HttpTransport;
@@ -49,13 +50,14 @@ class PendingConnection
     ) {}
 
     /**
-     * Declare which of this server's tools you trust to reach the model.
+     * Declare which of this server's tools you trust to reach the model. Pins
+     * already set stay.
      *
      * @param  list<string>  $tools
      */
     public function trusting(array $tools): static
     {
-        $this->config = $this->config->with(['trust' => TrustPolicy::allowing($tools)]);
+        $this->config = $this->config->with(['trust' => TrustPolicy::allowing($tools)->keepingPinsOf($this->config->trust)]);
 
         return $this;
     }
@@ -66,11 +68,11 @@ class PendingConnection
      *
      * Spelled out rather than available as `trusting('*')` because it should be
      * awkward to type by accident. It is a legitimate choice for a server you
-     * operate. It is not a default.
+     * operate. It is not a default. Pins already set stay.
      */
     public function trustingEveryTool(): static
     {
-        $this->config = $this->config->with(['trust' => TrustPolicy::everyTool()]);
+        $this->config = $this->config->with(['trust' => TrustPolicy::everyTool()->keepingPinsOf($this->config->trust)]);
 
         return $this;
     }
@@ -134,6 +136,23 @@ class PendingConnection
     }
 
     /**
+     * Read less from this server in one call than the 8 MB of the default, or more.
+     *
+     * Decoding an answer needs more memory than its bytes, so a lower limit is the
+     * setting for a server you do not control.
+     *
+     * @param  mixed  $bytes  a whole number of 1 or more; anything else is refused here
+     *
+     * @throws ServerNotConfigured
+     */
+    public function withMaxResponseBytes(mixed $bytes): static
+    {
+        $this->config = $this->config->with(['maxResponseBytes' => ServerConfig::usableResponseLimit($this->config->name, $bytes)]);
+
+        return $this;
+    }
+
+    /**
      * Stop framing results as untrusted output.
      *
      * Available because framing costs tokens on every call and an application
@@ -179,7 +198,8 @@ class PendingConnection
     {
         $transport = (new HttpTransport($this->http, $this->config->url, $this->config->name))
             ->withHeaders($this->config->headers)
-            ->withTimeout($this->config->timeout);
+            ->withTimeout($this->config->timeout)
+            ->withMaxResponseBytes($this->config->maxResponseBytes);
 
         return new Client(
             $this->config,

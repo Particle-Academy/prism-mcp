@@ -6,6 +6,7 @@ namespace Prism\Mcp\Client;
 
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Facades\Log;
+use JsonException;
 use Prism\Mcp\Exceptions\MirroredParameterRefused;
 use Prism\Mcp\Exceptions\ProtocolFailure;
 use Prism\Mcp\Support\Json;
@@ -77,11 +78,10 @@ class Client
 
         $key = $this->server->toolCacheKey();
 
-        /** @var array<int, array<string, mixed>>|null $cached */
-        $cached = $this->cache->get($key);
+        $cached = $this->fromCache($this->cache->get($key));
 
-        if (is_array($cached)) {
-            return $this->memoised = $this->hydrate($cached);
+        if ($cached !== null) {
+            return $this->memoised = $cached;
         }
 
         [$payloads, $serverTtl, $scope] = $this->negotiateAndFetch();
@@ -94,10 +94,60 @@ class Client
         $shareable = $scope !== 'private';
 
         if ($shareable) {
-            $this->cache->put($key, $payloads, $ttl ?? $serverTtl ?? 300);
+            $this->toCache($key, $payloads, $ttl ?? $serverTtl ?? 300);
         }
 
         return $this->memoised = $this->hydrate($payloads);
+    }
+
+    /**
+     * Stored as JSON text rather than as PHP values: an application can keep its
+     * cache from making objects (`cache.serializable_classes`), and the empty
+     * object in a schema, which `Support\Json` keeps as a `stdClass`, would then
+     * come back as something else, with another digest.
+     *
+     * @param  array<int, array<string, mixed>>  $payloads
+     */
+    protected function toCache(string $key, array $payloads, int $seconds): void
+    {
+        try {
+            $text = json_encode(
+                $payloads,
+                JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+            );
+        } catch (JsonException) {
+            // A number out of range has no JSON form. Such a list is fetched each time.
+            return;
+        }
+
+        $this->cache->put($key, $text, $seconds);
+    }
+
+    /**
+     * The list of a cache entry, or null when the entry is not a whole list this
+     * version can read, such as one an earlier release stored. It is fetched
+     * again then, never used in part.
+     *
+     * @return list<ToolDefinition>|null
+     */
+    protected function fromCache(mixed $entry): ?array
+    {
+        if (! is_string($entry)) {
+            return null;
+        }
+
+        try {
+            $payloads = Json::decode($entry, preservingContainerTypes: true);
+
+            if (! is_array($payloads) || ! array_is_list($payloads) || count(array_filter($payloads, is_array(...))) !== count($payloads)) {
+                return null;
+            }
+
+            /** @var list<array<string, mixed>> $payloads */
+            return $this->hydrate($payloads);
+        } catch (JsonException|ProtocolFailure) {
+            return null;
+        }
     }
 
     /**

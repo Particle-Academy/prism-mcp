@@ -34,7 +34,8 @@ use RuntimeException;
  *      work. What it buys is that the model has the information needed to
  *      distrust it, which it otherwise does not.
  *   3. A consumer filter, run before the framing, so an application with real knowledge of
- *      what a given server should return can enforce it.
+ *      what a given server should return can enforce it. It gets the whole text,
+ *      of an error too; error text is cut after it.
  *
  * What deliberately does NOT happen: pattern-matching for injection strings.
  * MCP's own maintainers published the argument on 2026-03-16 — nothing in
@@ -67,17 +68,15 @@ class ResultGuard
      * Frame a result for the model.
      *
      * With `$isError`, the text is a server's error report: it is cut by
-     * errorText() and framed, rather than refused over the result limit.
+     * errorText() and framed, rather than refused over the result limit. The
+     * filter gets the whole error text, which the response limit bounds, and the
+     * cut counts what it returns. A subclass that overrides this passes
+     * `$isError` on.
      */
     public function guard(string $server, string $tool, string $text, bool $isError = false): string
     {
-        // Scrubbed first, so the cap counts well-formed text and cuts it on a
-        // character boundary.
+        // Scrubbed first, so the cap counts and the filter gets well-formed text.
         $text = self::wellFormed($text);
-
-        if ($isError) {
-            $text = self::errorText($text);
-        }
 
         $bytes = strlen($text);
 
@@ -87,6 +86,12 @@ class ResultGuard
 
         if ($this->filter instanceof Closure) {
             $text = self::wellFormed(($this->filter)($text, $server, $tool));
+        }
+
+        // Cut after the filter, never before: a filter that removes a pattern has
+        // to see all of it.
+        if ($isError) {
+            $text = self::errorText($text);
         }
 
         return $this->frameProvenance
@@ -129,6 +134,9 @@ class ResultGuard
 
     /**
      * Error text from a server, cut for the error path before it is framed.
+     *
+     * Filter first, then cut: a filter that runs on cut text can miss a pattern
+     * that crosses the limit. guard() does it in that order.
      *
      * Text over the limit keeps its longest prefix of at most 2048 UTF-8 bytes
      * that ends on a whole character, followed by `[truncated]`. The bytes are

@@ -9,8 +9,9 @@ use Prism\Mcp\Facades\PrismMcp;
 use Prism\Mcp\Gates\DenyAll;
 
 /*
- * A pin or a gate that is written down and cannot work is refused, so a
- * control never looks switched on while it is off.
+ * A pin that is null, empty or not text, and a gate that is not a name, are
+ * refused before any request. A pin applies only to a tool with exactly its name;
+ * one for another name is not reported.
  */
 
 beforeEach(function (): void {

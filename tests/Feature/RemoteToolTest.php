@@ -349,3 +349,23 @@ it('frames an explicitly null error flag before raising the tool failure', funct
     expect($failure)->toBeInstanceOf(ToolCallFailed::class)
         ->and($failure?->getMessage())->toContain('untrusted-tool-output', 'owned null error');
 });
+
+it('sends an argument in a header whose name is made of digits', function (string $header): void {
+    fakeMcpServer([
+        'server/discover' => [discoverResult()],
+        'tools/list' => [['tools' => [toolPayload('search', [
+            'inputSchema' => ['type' => 'object', 'properties' => ['region' => ['type' => 'string', 'x-mcp-header' => $header]]],
+        ])]]],
+        'tools/call' => [textResult('ok')],
+    ]);
+
+    PrismMcp::server('acme')->tools()[0]->handle(region: 'eu-west2');
+
+    $calls = array_values(array_filter(
+        array_map(fn (array $pair) => $pair[0], Http::recorded()->all()),
+        fn ($request): bool => json_decode($request->body(), true)['method'] === 'tools/call',
+    ));
+
+    expect($calls)->toHaveCount(1)
+        ->and($calls[0]->header('Mcp-Param-'.$header))->toBe(['eu-west2']);
+})->with(['0', '12', '-1', '007']);

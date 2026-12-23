@@ -11,8 +11,8 @@ use Prism\Prism\ValueObjects\ToolError;
 
 /*
  * What the model reads when a call fails. Every refusal and failure on the call
- * path becomes a tool error the model reads, so its text carries fixed wording,
- * the code and numbers only. Text a server chose reaches the model only inside
+ * path becomes a tool error the model reads, so its text carries fixed wording
+ * and numbers only. Text a server chose reaches the model only inside
  * the escaped frame. These tests enter where the model's call enters and read
  * only what comes back.
  */
