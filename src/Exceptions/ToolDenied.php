@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
+use Prism\Prism\Contracts\HasMessageForModel;
+
 /**
  * The gate said no at CALL time.
  *
@@ -12,7 +14,7 @@ namespace Prism\Mcp\Exceptions;
  * particular actor may run it right now. A tool can be trusted and still denied,
  * and the two failures want different fixes.
  */
-class ToolDenied extends McpException
+class ToolDenied extends McpException implements HasMessageForModel
 {
     protected ?string $gateName = null;
 

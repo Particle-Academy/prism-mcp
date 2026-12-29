@@ -27,8 +27,8 @@ abstract class McpException extends RuntimeException
 
     /**
      * The configured server this failure concerns, for the application's own
-     * logs. Not in the message: a failure on the call path becomes a tool error
-     * the model reads, so the message carries fixed text and numbers.
+     * logs. Not in the message: the model reads some of these failures, so the
+     * message carries fixed text and numbers.
      */
     public function serverName(): ?string
     {

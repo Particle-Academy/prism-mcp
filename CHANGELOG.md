@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0
+
+**Breaking** changes, each of which can affect a working application:
+
+- **Prism 0.157 or a later 0.x is required.** Update both together with
+  `composer update particle-academy/prism particle-academy/prism-mcp -W`.
+- **The model no longer reads every failure.** It reads the message when the gate
+  refused the call, when an argument has the wrong type for a request header, when the
+  server refused the parameters (JSON-RPC error -32602), when the tool answered with
+  `isError`, and when a result is over `max_result_bytes`. For every other failure, such
+  as a timeout, an HTTP status or another JSON-RPC error, the model reads a fixed text,
+  and the exception goes to your application's exception handler. A server that wants
+  the model to read a reason sends it as a result with `isError`.
+
+Also changed:
+
+- `ResultTooLarge` now says that the call has already run. Before, the model could take
+  it for a call that did not run. The hint to raise `max_result_bytes` is no longer in
+  the message; it is in the README.
+- New exceptions `ArgumentsRefused`, a `ProtocolFailure`, and `MirroredArgumentRefused`,
+  a `MirroredParameterRefused`, with the same codes as before. Code that catches the old
+  classes still works. Code that compares the class name exactly has to know the new
+  ones.
+- An exception of your own gate, filter or `Transport` class reaches the model only if
+  its class has Prism's `HasMessageForModel`. Before, the model read its message.
+
 ## 0.3.1
 
 If a server you configured may have redirected to another address, replace the keys you send in its headers. 0.3.0 followed such a redirect and sent headers such as `X-Api-Key` there.

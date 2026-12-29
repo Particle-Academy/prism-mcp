@@ -39,7 +39,7 @@ class MirroredParameterRefused extends McpException
      */
     public static function wrongType(string $tool, string $type): self
     {
-        return (new self(sprintf(
+        return (new MirroredArgumentRefused(sprintf(
             'A mirrored argument is not a %s and cannot be sent as one. The call was not made.',
             $type,
         )))->concerning(null, $tool);

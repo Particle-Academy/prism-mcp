@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
-class ToolCallFailed extends McpException
+use Prism\Prism\Contracts\HasMessageForModel;
+
+class ToolCallFailed extends McpException implements HasMessageForModel
 {
     /**
      * The message is read by the model, so it carries no name of its own: the

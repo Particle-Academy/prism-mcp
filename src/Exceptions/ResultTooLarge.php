@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Prism\Mcp\Exceptions;
 
+use Prism\Prism\Contracts\HasMessageForModel;
+
 /**
  * A stability failure before it is a security one.
  *
@@ -16,15 +18,20 @@ namespace Prism\Mcp\Exceptions;
  * Refusing at the boundary fails where the fault is (pattern 07). Truncating
  * would be worse: the model would receive a sentence cut mid-word and treat it
  * as the whole answer, with nothing anywhere saying so.
+ *
+ * The model reads the message, so it says that the call has already run. The
+ * setting to raise for a server that is legitimately this verbose is
+ * `max_result_bytes`.
  */
-class ResultTooLarge extends McpException
+class ResultTooLarge extends McpException implements HasMessageForModel
 {
     public static function from(string $server, string $tool, int $bytes, int $limit): self
     {
         return (new self(sprintf(
             'The MCP tool returned %s bytes, over the %s-byte limit for its server. '
-            .'Refused rather than truncated: a silently cut result reads to the model as a complete one. '
-            .'Raise `max_result_bytes` for that server if it is legitimately this verbose.',
+            .'Refused rather than truncated: a silently cut result reads as a complete one. '
+            .'The call has already run, and what it changed stays changed. '
+            .'If the tool only reads, ask it for less. Otherwise do not repeat the call.',
             number_format($bytes),
             number_format($limit),
         )))->concerning($server, $tool);

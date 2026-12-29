@@ -142,8 +142,9 @@ class RemoteTool extends Tool
         try {
             $result = $this->client->callTool($this->definition->name, $arguments, $headers);
         } catch (ProtocolFailure $failure) {
-            // A JSON-RPC error message is text the server chose, read by the
-            // model like any result, so it goes through the same guard.
+            // A JSON-RPC error message is text the server chose, and the model
+            // reads the one for refused parameters, so it goes through the
+            // same guard as a result.
             if ($failure->rpcMessage === null) {
                 throw $failure;
             }

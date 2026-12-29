@@ -8,7 +8,7 @@ namespace Prism\Mcp\Exceptions;
  * A configured header holds a character that cannot be sent, so no request
  * was made.
  *
- * The message is fixed text, because the model can read it. The names are on
+ * The message is fixed text without a name of yours. The names are on
  * serverName() and headerName(), for the application's own logs. The value is
  * nowhere: the HTTP client's own refusal quotes it, and it is usually a
  * credential.

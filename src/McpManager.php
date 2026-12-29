@@ -191,7 +191,7 @@ class McpManager
     {
         return [
             'name' => (string) $this->config->get('prism-mcp.client.name', 'prism-mcp'),
-            'version' => (string) $this->config->get('prism-mcp.client.version', '0.3.1'),
+            'version' => (string) $this->config->get('prism-mcp.client.version', '0.4.0'),
         ];
     }
 }

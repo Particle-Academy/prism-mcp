@@ -41,12 +41,15 @@ class ProtocolFailure extends McpException
 
     /**
      * The same error, with the server's own message carried inside the frame
-     * the result guard writes, for a failure the model reads. The text outside
-     * the frame names only the code.
+     * the result guard writes. The text outside the frame names only the code.
+     * The model reads it when the server refused the parameters of the call,
+     * and never otherwise.
      */
     public function framed(string $guardedMessage): self
     {
-        return (new self(
+        $class = $this->rpcCode === ArgumentsRefused::RPC_CODE ? ArgumentsRefused::class : self::class;
+
+        return (new $class(
             sprintf('The MCP server returned JSON-RPC error %d: %s', (int) $this->rpcCode, $guardedMessage),
             $this->rpcCode,
             $this->data,

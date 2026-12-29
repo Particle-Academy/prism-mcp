@@ -231,16 +231,26 @@ itself chose to call.
   `max_response_bytes` bounds how long it is before.
 
 The **error** path is framed and filtered the same way, and bounded
-differently: error text, from an error result or a JSON-RPC error message, reaches
-the model with at most 2048 UTF-8 bytes of what the filter returned, cut on a whole
+differently: error text, from an error result or a JSON-RPC error message, keeps
+at most 2048 UTF-8 bytes of what the filter returned, cut on a whole
 character and followed by `[truncated]`, also without framing, so an error result over
 `max_result_bytes` still
 reaches the model as a bounded, framed report. Outside the frame the model reads
 fixed text and numbers only; server, tool and gate names are on the exception
 (`serverName()`, `toolName()`, and `gateName()` on `ToolDenied`) for your own
 logs. That holds for the exceptions this package raises. What your own gate, filter or
-`Transport` class throws is passed on unchanged, and by default Prism gives its message
-to the model: do not put a server's words in it. Prism turns a thrown tool
+`Transport` class throws is passed on unchanged: the model reads its message only if the
+class has Prism's `HasMessageForModel`, so do not put a server's words in such a message.
+
+**Which failures the model reads.** With Prism 0.157 the model reads the message of an
+exception only when its class says so. Of this package these are `ToolDenied`,
+`MirroredArgumentRefused` and `ArgumentsRefused` (the server refused the parameters,
+JSON-RPC error -32602), after which the call has not run, and `ToolCallFailed` (`isError`)
+and `ResultTooLarge`, after which it may have run or has run. For every other failure,
+other JSON-RPC errors among them, the model reads a fixed text of Prism, and the exception
+goes to your application's exception handler with the server's text in its frame.
+
+Prism turns a thrown tool
 exception into a `ToolError` the model reads, so `isError: true` is the identical
 channel from an attacker's point of view — an unguarded error path would be a
 hole straight through the framing and the cap, openable by any server willing to
@@ -349,7 +359,7 @@ php artisan vendor:publish --tag=prism-mcp-config
 ```
 
 Requires PHP 8.2+, Laravel 12.69+ or 13.30+, and
-[`particle-academy/prism`](https://github.com/Particle-Academy/prism) 0.114+.
+[`particle-academy/prism`](https://github.com/Particle-Academy/prism) 0.157+.
 
 ---
 
@@ -559,7 +569,7 @@ See [decision 0004](https://github.com/Particle-Academy/prism-parity/blob/main/d
 | `tool_denied` | The gate refused this call |
 | `result_too_large` | A result exceeded `max_result_bytes` |
 | `tool_call_failed` | The server reported `isError` |
-| `mirrored_parameter_refused` | A tool's `x-mcp-header` annotations broke the rules, and it was named in the allowlist |
+| `mirrored_parameter_refused` | A tool's `x-mcp-header` annotations broke the rules, and it was named in the allowlist; or, as `MirroredArgumentRefused`, an argument of a call does not have the declared type |
 | `unsupported_protocol_version` | The server speaks a different MCP era |
 | `unsupported_transport` | stdio, or an unknown transport |
 | `protocol_failure` | Malformed JSON-RPC, a JSON-RPC error, or a trusted tool whose definition cannot be encoded |
