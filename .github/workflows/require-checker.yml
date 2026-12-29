@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "*.x"
+      - "checks/**"
   pull_request:
 
 permissions:
