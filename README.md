@@ -244,9 +244,10 @@ class has Prism's `HasMessageForModel`, so do not put a server's words in such a
 
 **Which failures the model reads.** With Prism 0.157 the model reads the message of an
 exception only when its class says so. Of this package these are `ToolDenied`,
-`MirroredArgumentRefused` and `ArgumentsRefused` (the server refused the parameters,
-JSON-RPC error -32602), after which the call has not run, and `ToolCallFailed` (`isError`)
-and `ResultTooLarge`, after which it may have run or has run. For every other failure,
+`MirroredArgumentRefused`, after which the call has not run; `ArgumentsRefused` (the server
+refused the parameters, JSON-RPC error -32602), after which it has not run if the server
+keeps to the protocol; and `ToolCallFailed` (`isError`) and `ResultTooLarge`, after which it
+may have run or has run. For every other failure,
 other JSON-RPC errors among them, the model reads a fixed text of Prism, and the exception
 goes to your application's exception handler with the server's text in its frame.
 

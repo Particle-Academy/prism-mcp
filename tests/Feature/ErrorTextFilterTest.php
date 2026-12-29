@@ -28,7 +28,7 @@ function guardedCall(string $channel, string $text, ?Closure $filter = null, arr
         'server/discover' => [discoverResult()],
         'tools/list' => [['tools' => [toolPayload('search')]]],
         'tools/call' => [$channel === 'a JSON-RPC error message'
-            ? ['error' => ['code' => -32000, 'message' => $text]]
+            ? ['error' => ['code' => -32602, 'message' => $text]]
             : ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $channel === 'an error result']],
     ]);
 
@@ -46,7 +46,7 @@ function guardedCall(string $channel, string $text, ?Closure $filter = null, arr
 function insideOutput(string $output, bool $framed = true): string
 {
     if (! $framed) {
-        expect(preg_match('/(?:reported an error|returned JSON-RPC error -32000): (.*?)(?:\. This error occurred during tool execution, not due to invalid parameters\.)?\z/s', $output, $m))->toBe(1);
+        expect(preg_match('/(?:reported an error|returned JSON-RPC error -32602): (.*?)(?:\. This error occurred during tool execution, not due to invalid parameters\.)?\z/s', $output, $m))->toBe(1);
 
         return $m[1];
     }
