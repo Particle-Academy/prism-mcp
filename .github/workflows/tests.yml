@@ -51,6 +51,9 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
+      - name: Take the core of this check from its commit
+        shell: bash
+        run: composer config --global repositories.candidate-core "$(cat .github/candidate-core.json)"
       - name: Install dependencies
         run: |
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
@@ -59,6 +62,12 @@ jobs:
       - name: List installed dependencies
         run: composer show -D
 
+      - name: The installed core must be that commit
+        shell: bash
+        run: |
+          have="$(php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("particle-academy/prism"), " ", Composer\InstalledVersions::getReference("particle-academy/prism");')"
+          echo "Installed core: ${have}"
+          [ "${have}" = "0.157.0 a729c5b5aa7018e4a66020d46514b0519b0db79c" ] || { echo "::error::Not the core of this check."; exit 1; }
       # NOTHING IN THIS ESTATE HAD EVER AUDITED A PHP DEPENDENCY. Where
       # composer.lock is gitignored -- correct for a library, since consumers
       # resolve their own -- Dependabot has no lock to scan, so it reported zero
