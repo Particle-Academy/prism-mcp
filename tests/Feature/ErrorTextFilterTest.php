@@ -109,7 +109,7 @@ it('makes the answer of a filter well-formed before the cut', function (string $
 it('cuts error text without a filter', function (string $text, string $body, bool $framed, string $channel): void {
     expect(insideOutput(guardedCall($channel, $text, settings: ['frame_results' => $framed]), $framed))->toBe($body);
 })->with([
-    'short' => ['It failed.', 'It failed.'],
+    'short' => ['It failed', 'It failed'],
     'exactly the limit' => [str_repeat('x', 2048), str_repeat('x', 2048)],
     'one byte more' => [str_repeat('x', 2049), str_repeat('x', 2048).'[truncated]'],
     'a character across the limit' => [str_repeat('x', 2047)."\u{E9}y", str_repeat('x', 2047).'[truncated]'],
